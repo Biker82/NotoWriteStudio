@@ -18,6 +18,15 @@
 
 **NotoWrite_Studio_*.html** herunterladen und mit dem Browser öffnen. 
 
+### Als App installieren (ab Version 4.6) ###
+Die aktuelle Version liegt als installierbare Web-App (PWA) im Hauptordner (`index.html`, `manifest.webmanifest`, `sw.js`, `css/`, `fonts/`, `icons/`, `lib/`).
+1. GitHub Pages aktivieren: *Settings > Pages > Deploy from a branch > main / (root)*
+2. Auf dem Android-Handy `https://biker82.github.io/NotoWriteStudio/` in Chrome öffnen
+3. Menü (⋮) > *App installieren* bzw. *Zum Startbildschirm hinzufügen*
+
+Danach startet NotoWrite mit eigenem Symbol und läuft komplett offline.
+Bei neuen Versionen in `sw.js` den Wert `CACHE_NAME` hochzählen.
+
 *Erfolgreich getestet mit Linux Mint + Firefox 158.0.1 (64-Bit) und Samsung Smartphone Android 9*
 
 
@@ -31,6 +40,20 @@
 - reine Markdown-Ansicht
 
 ## Versionen ##
+
+### Version 4.6 ###
+- Installierbare Web-App (PWA) für Android und Desktop, läuft komplett offline
+- Alle Bibliotheken und Schriften lokal, keine Internetverbindung mehr nötig
+
+### Version 4.5 ###
+- Editor zeigt das Papier als DIN-A4-Blatt (Standardrand links 2 cm, sonst 0,5 cm)
+- Druckansicht entspricht der Editoransicht, Seitenumbrüche werden im Editor angezeigt
+
+### Version 4.4 ###
+- ODT-Export überarbeitet: korrekte Nummerierung, verschachtelte Listen, Tabellen, Links, keine Lesefehler durch Steuerzeichen
+- neuer DOCX-Export (Word)
+- TXT-, Markdown- und HTML-Export verbessert
+- Druck-Menü mit PDF-Export und Seiteneinrichtung
 
 ### Version 3.9 ###
 - Im Rohdaten-Modus wurden im Split- und Vollansicht-Modus Zeilennummern eingefügt. Diese sind an den Text verankert.
