@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f172a">
     <meta name="mobile-web-app-capable" content="yes">
     <title>NotoWrite Studio – (c) Tobias Schunn</title>
-    <!-- VERSION 4.6 (Installierbare Web-App/PWA: läuft komplett offline, alle Dateien lokal) -->
+    <!-- VERSION 4.7 (DOCX-Dateien öffnen; installierbare Web-App/PWA, komplett offline) -->
     <!-- erstellt mit Gemini -->
 
     <!-- Web-App-Manifest & Symbole (Installation auf Android über "Zum Startbildschirm hinzufügen") -->
@@ -486,7 +486,7 @@
 <body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-[100dvh] flex flex-col overflow-hidden select-none transition-colors duration-200">
 
     <!-- Versteckter Datei-Input für .txt, .md, .odt, .html und .py -->
-    <input type="file" id="file-input" accept=".txt,.md,.markdown,.odt,.html,.htm,.py,text/plain,text/markdown,application/vnd.oasis.opendocument.text,text/html,text/x-python,application/x-python-code" class="hidden">
+    <input type="file" id="file-input" accept=".txt,.md,.markdown,.odt,.docx,.html,.htm,.py,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,application/vnd.oasis.opendocument.text,text/html,text/x-python,application/x-python-code" class="hidden">
 
     <!-- Drag & Drop Overlay -->
     <div id="drop-overlay" class="fixed inset-0 bg-blue-600/80 backdrop-blur-sm z-50 hidden flex-col items-center justify-center text-white p-4">
@@ -495,7 +495,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
             </svg>
             <h2 class="text-lg font-bold mb-1">Datei hier ablegen</h2>
-            <p class="text-xs text-blue-100">Unterstützte Formate: <strong>.TXT</strong>, <strong>.MD</strong>, <strong>.ODT</strong>, <strong>.HTML</strong> und <strong>.PY</strong></p>
+            <p class="text-xs text-blue-100">Unterstützte Formate: <strong>.TXT</strong>, <strong>.MD</strong>, <strong>.ODT</strong>, <strong>.DOCX</strong>, <strong>.HTML</strong> und <strong>.PY</strong></p>
         </div>
     </div>
 
@@ -631,7 +631,7 @@
                 <span>Neu</span>
             </button>
 
-            <button id="btn-open" class="px-1.5 py-1 text-[11px] font-medium rounded text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border border-slate-300 dark:border-slate-700 flex items-center gap-1 transition shadow-sm shrink-0" title=".txt, .md, .odt, .html oder .py Datei öffnen">
+            <button id="btn-open" class="px-1.5 py-1 text-[11px] font-medium rounded text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border border-slate-300 dark:border-slate-700 flex items-center gap-1 transition shadow-sm shrink-0" title=".txt, .md, .odt, .docx, .html oder .py Datei öffnen">
                 <svg class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"></path>
                 </svg>
@@ -2709,9 +2709,383 @@
                 }
             }
 
+            // -------------------------------------------------------------------------
+            // DOCX-IMPORT (Word, LibreOffice, Google Docs). Übernimmt bewusst nur die
+            // Struktur, die der Editor kennt: Überschriften 1-3, Absätze, Listen
+            // (auch verschachtelt), Tabellen, Code, Zitate, Trennlinien, Links,
+            // fett/kursiv/durchgestrichen/unterstrichen/Inline-Code.
+            // Schriftarten, Farben, Größen und Bilder werden absichtlich verworfen.
+            // -------------------------------------------------------------------------
+            const W_NS_URI = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+            const R_NS_URI = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+            function wKids(node, name) {
+                return Array.from(node ? node.childNodes : []).filter(n => n.nodeType === Node.ELEMENT_NODE && n.namespaceURI === W_NS_URI && (!name || n.localName === name));
+            }
+            function wKid(node, name) {
+                return wKids(node, name)[0] || null;
+            }
+            function wAttr(node, name) {
+                if (!node) return null;
+                return node.getAttributeNS(W_NS_URI, name) || node.getAttribute('w:' + name);
+            }
+            // <w:b/> = an, <w:b w:val="0"/> oder "false" = aus
+            function wOn(rPr, name) {
+                const el = wKid(rPr, name);
+                if (!el) return null;
+                const v = wAttr(el, 'val');
+                return !(v === '0' || v === 'false' || v === 'none');
+            }
+
+            async function loadDocxFileIntoEditor(file) {
+                try {
+                    if (typeof JSZip === 'undefined') throw new Error('JSZip nicht geladen');
+                    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+                    const read = async (path) => {
+                        const entry = zip.file(path);
+                        return entry ? await entry.async('string') : null;
+                    };
+                    const docStr = await read('word/document.xml');
+                    if (!docStr) throw new Error('word/document.xml fehlt');
+                    const parser = new DOMParser();
+                    const parse = str => (str ? parser.parseFromString(str, 'application/xml') : null);
+                    const doc = parse(docStr);
+                    const stylesDoc = parse(await read('word/styles.xml'));
+                    const numberingDoc = parse(await read('word/numbering.xml'));
+                    const relsDoc = parse(await read('word/_rels/document.xml.rels'));
+
+                    // Hyperlink-Ziele
+                    const rels = {};
+                    if (relsDoc) {
+                        Array.from(relsDoc.getElementsByTagName('Relationship')).forEach(r => {
+                            rels[r.getAttribute('Id')] = r.getAttribute('Target');
+                        });
+                    }
+
+                    // Formatvorlagen: Überschriftsebene, Code, Zitat, Trennlinie, Zeichenformat
+                    const styles = {};
+                    if (stylesDoc) {
+                        Array.from(stylesDoc.getElementsByTagNameNS(W_NS_URI, 'style')).forEach(st => {
+                            const id = wAttr(st, 'styleId');
+                            if (!id) return;
+                            const name = (wAttr(wKid(st, 'name'), 'val') || id).toLowerCase();
+                            const pPr = wKid(st, 'pPr');
+                            const rPr = wKid(st, 'rPr');
+                            const outline = wAttr(wKid(pPr, 'outlineLvl'), 'val');
+                            let heading = 0;
+                            const hm = name.match(/^(heading|überschrift)\s*(\d)$/) || id.match(/^(Heading|berschrift)(\d)$/);
+                            if (hm) heading = Number(hm[2]);
+                            else if (outline !== null && outline !== '' && Number(outline) < 9) heading = Number(outline) + 1;
+                            if (name === 'title' || name === 'titel') heading = 1;
+                            if (name === 'subtitle' || name === 'untertitel') heading = 2;
+                            const fonts = wKid(rPr, 'rFonts');
+                            const fontName = fonts ? (wAttr(fonts, 'ascii') || wAttr(fonts, 'hAnsi') || '') : '';
+                            // "Code PYTHON" / "Code PYTHON Anfang" (NotoWrite, LibreOffice) -> Sprache des Code-Blocks
+                            const cm = name.match(/^code\s+([a-z0-9]+)(\s+anfang)?$/);
+                            const codeLang = (cm && !['block', 'kopfzeile', 'header'].includes(cm[1])) ? cm[1].toUpperCase() : '';
+                            styles[id] = {
+                                codeLang,
+                                codeStart: Boolean(cm && cm[2]),
+                                type: wAttr(st, 'type'),
+                                basedOn: wAttr(wKid(st, 'basedOn'), 'val'),
+                                heading,
+                                code: /code|source text|quelltext|preformatted|html preformatted|vorformatiert/.test(name) || /mono|courier|consolas|menlo/i.test(fontName),
+                                quote: /^(quote|intense quote|zitat|quotations|block quotation|block text)$/.test(name),
+                                hr: /horizontal line|horizontale linie/.test(name),
+                                bold: wOn(rPr, 'b'),
+                                italic: wOn(rPr, 'i'),
+                                strike: wOn(rPr, 'strike'),
+                                underline: wKid(rPr, 'u') ? wAttr(wKid(rPr, 'u'), 'val') !== 'none' : null,
+                                numPr: wKid(pPr, 'numPr')
+                            };
+                        });
+                    }
+                    function styleProp(id, prop) {
+                        let depth = 0;
+                        while (id && styles[id] && depth < 10) {
+                            const v = styles[id][prop];
+                            if (v) return v;
+                            id = styles[id].basedOn;
+                            depth++;
+                        }
+                        return null;
+                    }
+
+                    // Nummerierung: numId -> Ebene -> Aufzählung oder Zahl + Startwert
+                    const abstractNums = {};
+                    const nums = {};
+                    if (numberingDoc) {
+                        Array.from(numberingDoc.getElementsByTagNameNS(W_NS_URI, 'abstractNum')).forEach(an => {
+                            const levels = {};
+                            wKids(an, 'lvl').forEach(lvl => {
+                                const fmt = wAttr(wKid(lvl, 'numFmt'), 'val') || 'decimal';
+                                levels[wAttr(lvl, 'ilvl')] = {
+                                    ordered: !['bullet', 'none'].includes(fmt),
+                                    start: parseInt(wAttr(wKid(lvl, 'start'), 'val') || '1', 10) || 1
+                                };
+                            });
+                            abstractNums[wAttr(an, 'abstractNumId')] = levels;
+                        });
+                        Array.from(numberingDoc.getElementsByTagNameNS(W_NS_URI, 'num')).forEach(n => {
+                            const overrides = {};
+                            wKids(n, 'lvlOverride').forEach(o => {
+                                const so = wAttr(wKid(o, 'startOverride'), 'val');
+                                if (so) overrides[wAttr(o, 'ilvl')] = parseInt(so, 10);
+                            });
+                            nums[wAttr(n, 'numId')] = { abs: wAttr(wKid(n, 'abstractNumId'), 'val'), overrides };
+                        });
+                    }
+                    function listLevelInfo(numId, ilvl) {
+                        const n = nums[numId];
+                        const levels = n ? abstractNums[n.abs] || {} : {};
+                        const info = levels[ilvl] || { ordered: false, start: 1 };
+                        const start = (n && n.overrides[ilvl]) || info.start;
+                        return { ordered: info.ordered, start };
+                    }
+
+                    // Text eines Absatzes mit Zeichenformaten als HTML
+                    function runsToHtml(container, rawText) {
+                        let html = '';
+                        let inField = false;
+                        Array.from(container.childNodes).forEach(node => {
+                            if (node.nodeType !== Node.ELEMENT_NODE || node.namespaceURI !== W_NS_URI) return;
+                            const ln = node.localName;
+                            if (ln === 'r') {
+                                const rPr = wKid(node, 'rPr');
+                                const rStyle = wAttr(wKid(rPr, 'rStyle'), 'val');
+                                const fonts = wKid(rPr, 'rFonts');
+                                const fontName = fonts ? (wAttr(fonts, 'ascii') || wAttr(fonts, 'hAnsi') || '') : '';
+                                const pick = (prop, own) => (own !== null ? own : Boolean(styleProp(rStyle, prop)));
+                                const fmt = {
+                                    bold: pick('bold', wOn(rPr, 'b')),
+                                    italic: pick('italic', wOn(rPr, 'i')),
+                                    strike: pick('strike', wOn(rPr, 'strike')),
+                                    underline: wKid(rPr, 'u') ? wAttr(wKid(rPr, 'u'), 'val') !== 'none' : Boolean(styleProp(rStyle, 'underline')),
+                                    code: Boolean(styleProp(rStyle, 'code')) || /mono|courier|consolas|menlo/i.test(fontName)
+                                };
+                                let text = '';
+                                Array.from(node.childNodes).forEach(c => {
+                                    if (c.nodeType !== Node.ELEMENT_NODE) return;
+                                    const cn = c.localName;
+                                    if (cn === 'fldChar') {
+                                        const t = wAttr(c, 'fldCharType');
+                                        if (t === 'begin') inField = true;
+                                        if (t === 'separate' || t === 'end') inField = false;
+                                    } else if (inField) {
+                                        // Feldbefehl (z. B. HYPERLINK, PAGE) nicht als Text übernehmen
+                                    } else if (cn === 't') {
+                                        text += rawText ? c.textContent : escapeHtml(c.textContent).replace(/ {2}/g, ' &nbsp;');
+                                    } else if (cn === 'tab') {
+                                        text += rawText ? '\t' : '&emsp;';
+                                    } else if (cn === 'br' || cn === 'cr') {
+                                        if (wAttr(c, 'type') !== 'page') text += rawText ? '\n' : '<br>';
+                                    } else if (cn === 'noBreakHyphen') {
+                                        text += '‑';
+                                    } else if (cn === 'drawing' || cn === 'pict' || cn === 'object') {
+                                        exportStats.images++;
+                                    }
+                                });
+                                if (!text) return;
+                                if (rawText) { html += text; return; }
+                                if (fmt.code) text = `<code>${text}</code>`;
+                                else {
+                                    if (fmt.italic) text = `<em>${text}</em>`;
+                                    if (fmt.bold) text = `<strong>${text}</strong>`;
+                                }
+                                if (fmt.strike) text = `<s>${text}</s>`;
+                                if (fmt.underline) text = `<u>${text}</u>`;
+                                html += text;
+                            } else if (ln === 'hyperlink') {
+                                const rid = node.getAttributeNS(R_NS_URI, 'id') || node.getAttribute('r:id');
+                                const anchor = wAttr(node, 'anchor');
+                                const href = rid && rels[rid] ? rels[rid] : (anchor ? '#' + anchor : '');
+                                const inner = runsToHtml(node, rawText);
+                                html += (!rawText && href && /^(https?:|mailto:|ftp:|#)/i.test(href))
+                                    ? `<a href="${escapeHtml(href).replace(/"/g, '&quot;')}">${inner}</a>` : inner;
+                            } else if (ln === 'ins' || ln === 'smartTag' || ln === 'sdt' || ln === 'sdtContent' || ln === 'fldSimple' || ln === 'customXml') {
+                                html += runsToHtml(ln === 'sdt' ? (wKid(node, 'sdtContent') || node) : node, rawText);
+                            }
+                            // w:del (gelöschte Änderungen) und Kommentare werden übersprungen
+                        });
+                        return html;
+                    }
+
+                    // Mehrere Formatierungen hintereinander zusammenführen (<strong>a</strong><strong>b</strong>)
+                    function tidyInline(html) {
+                        let prev;
+                        do {
+                            prev = html;
+                            html = html.replace(/<\/(strong|em|s|u|code)><\1>/g, '');
+                        } while (html !== prev);
+                        return html;
+                    }
+
+                    const htmlBlocks = [];
+                    let codeLines = null;
+                    let codeLang = '';
+                    let lastWasTable = false;
+                    const listStack = []; // { tag, numId, ilvl }
+
+                    function closeLists(toDepth) {
+                        while (listStack.length > toDepth) {
+                            const l = listStack.pop();
+                            htmlBlocks.push(`</li></${l.tag}>`);
+                        }
+                    }
+                    function flushCode() {
+                        if (codeLines) {
+                            const lang = codeLang || 'AUTO';
+                            const cls = codeLang ? ` class="language-${codeLang.toLowerCase()}"` : '';
+                            htmlBlocks.push(`<pre data-lang="${escapeHtml(lang)}"><code${cls}>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+                            codeLines = null;
+                            codeLang = '';
+                        }
+                    }
+
+                    function handleParagraph(p) {
+                        const pPr = wKid(p, 'pPr');
+                        const styleId = wAttr(wKid(pPr, 'pStyle'), 'val') || '';
+                        const heading = styleProp(styleId, 'heading') || 0;
+                        const isCode = Boolean(styleProp(styleId, 'code'));
+                        const ownNumPr = wKid(pPr, 'numPr');
+                        const numPr = ownNumPr || styleProp(styleId, 'numPr');
+                        const numId = numPr ? wAttr(wKid(numPr, 'numId'), 'val') : null;
+                        const ilvl = numPr ? parseInt(wAttr(wKid(numPr, 'ilvl'), 'val') || '0', 10) : 0;
+                        const pBdr = wKid(pPr, 'pBdr');
+
+                        const afterTable = lastWasTable;
+                        lastWasTable = false;
+
+                        if (isCode && !numId) {
+                            closeLists(0);
+                            const lang = styleProp(styleId, 'codeLang') || '';
+                            const spacing = wKid(pPr, 'spacing');
+                            const startsBlock = Boolean(styles[styleId] && styles[styleId].codeStart) || (spacing && parseInt(wAttr(spacing, 'before') || '0', 10) > 0);
+                            if (codeLines && (startsBlock || (lang && codeLang && lang !== codeLang))) flushCode();
+                            if (!codeLines) { codeLines = []; codeLang = lang; }
+                            codeLines.push(runsToHtml(p, true));
+                            return;
+                        }
+                        flushCode();
+
+                        const inner = tidyInline(runsToHtml(p, false)).trim();
+                        const hasText = inner.replace(/<br>|&emsp;/g, '').trim().length > 0;
+
+                        // Liste
+                        if (numId && numId !== '0' && !heading) {
+                            const info = listLevelInfo(numId, String(ilvl));
+                            const tag = info.ordered ? 'ol' : 'ul';
+                            const depth = ilvl + 1;
+                            if (listStack.length > 0 && listStack[0].numId !== numId && ilvl === 0) closeLists(0);
+                            if (listStack.length > depth) closeLists(depth);
+                            if (listStack.length === depth && listStack[depth - 1].tag !== tag) closeLists(depth - 1);
+                            if (listStack.length === depth) {
+                                htmlBlocks.push('</li><li>');
+                            }
+                            while (listStack.length < depth) {
+                                const startAttr = (info.ordered && info.start !== 1 && listStack.length === depth - 1) ? ` start="${info.start}"` : '';
+                                htmlBlocks.push(`<${tag}${startAttr}><li>`);
+                                listStack.push({ tag, numId, ilvl: listStack.length });
+                            }
+                            htmlBlocks.push(inner || '<br>');
+                            return;
+                        }
+                        // Weiterer Absatz im selben Listenpunkt (eingerückt, ohne eigene Nummer)
+                        const ind = wKid(pPr, 'ind');
+                        const indLeft = ind ? parseInt(wAttr(ind, 'left') || wAttr(ind, 'start') || '0', 10) : 0;
+                        if (listStack.length > 0 && !heading && hasText && (indLeft > 0 || /list/i.test(styleId))) {
+                            htmlBlocks.push('<br>' + inner);
+                            return;
+                        }
+                        closeLists(0);
+
+                        if (heading) {
+                            const lvl = Math.min(3, heading);
+                            if (hasText) htmlBlocks.push(`<h${lvl}>${inner}</h${lvl}>`);
+                            return;
+                        }
+                        if (styleProp(styleId, 'hr') || (!hasText && pBdr && wKid(pBdr, 'bottom'))) {
+                            htmlBlocks.push('<hr>');
+                            return;
+                        }
+                        if (styleProp(styleId, 'quote')) {
+                            htmlBlocks.push(`<blockquote><p>${inner || '<br>'}</p></blockquote>`);
+                            return;
+                        }
+                        if (!hasText && afterTable) return; // Pflicht-Leerabsatz nach Tabellen nicht übernehmen
+                        htmlBlocks.push(hasText ? `<p>${inner}</p>` : '<p><br></p>');
+                    }
+
+                    function handleTable(tbl) {
+                        flushCode();
+                        closeLists(0);
+                        const rows = wKids(tbl, 'tr');
+                        let html = '<table>';
+                        let inHead = false;
+                        rows.forEach((tr, ri) => {
+                            const trPr = wKid(tr, 'trPr');
+                            const isHeader = Boolean(wKid(trPr, 'tblHeader')) || (ri === 0 && wKids(tr, 'tc').every(tc => wKids(tc, 'p').every(p => {
+                                const sid = wAttr(wKid(wKid(p, 'pPr'), 'pStyle'), 'val') || '';
+                                return /heading/i.test(sid);
+                            })));
+                            if (ri === 0 && isHeader) { html += '<thead>'; inHead = true; }
+                            if (inHead && !isHeader) { html += '</thead><tbody>'; inHead = false; }
+                            if (ri === 0 && !isHeader) html += '<tbody>';
+                            const cellTag = isHeader ? 'th' : 'td';
+                            html += '<tr>' + wKids(tr, 'tc').map(tc => {
+                                const parts = wKids(tc, 'p').map(p => tidyInline(runsToHtml(p, false)).trim()).filter(Boolean);
+                                return `<${cellTag}>${parts.join('<br>')}</${cellTag}>`;
+                            }).join('') + '</tr>';
+                        });
+                        html += inHead ? '</thead></table>' : '</tbody></table>';
+                        htmlBlocks.push(html);
+                        lastWasTable = true;
+                    }
+
+                    function walkBody(node) {
+                        Array.from(node.childNodes).forEach(child => {
+                            if (child.nodeType !== Node.ELEMENT_NODE || child.namespaceURI !== W_NS_URI) return;
+                            const ln = child.localName;
+                            if (ln === 'p') handleParagraph(child);
+                            else if (ln === 'tbl') handleTable(child);
+                            else if (ln === 'sdt') walkBody(wKid(child, 'sdtContent') || child);
+                            else if (ln === 'customXml' || ln === 'ins') walkBody(child);
+                        });
+                    }
+
+                    exportStats = { images: 0 };
+                    const body = doc.getElementsByTagNameNS(W_NS_URI, 'body')[0];
+                    if (!body) throw new Error('Kein Dokumentkörper gefunden');
+                    walkBody(body);
+                    flushCode();
+                    closeLists(0);
+
+                    visualEditor.innerHTML = (htmlBlocks.join('') || '<p><br></p>')
+                        .replace(/<\/blockquote><blockquote>/g, '')
+                        .replace(/(<p><br><\/p>)+$/, '');
+                    upgradeNumberedHeadingsInDom();
+                    highlightAllCodeBlocks();
+                    syncVisualToMarkdown();
+                    updateActiveFormatState();
+                    updateStats();
+                    showToast(`"${file.name}" geöffnet`);
+                    if (exportStats.images > 0) {
+                        setTimeout(() => showToast(`Hinweis: ${exportStats.images} Bild(er) wurden nicht übernommen`), 2800);
+                    }
+                } catch (err) {
+                    console.error('DOCX-Importfehler:', err);
+                    showToast('Fehler beim Öffnen der DOCX-Datei');
+                }
+            }
+
             function loadFileIntoEditor(file) {
-                const baseName = file.name.replace(/\.(md|markdown|txt|odt|html|htm|py)$/i, '');
+                const baseName = file.name.replace(/\.(md|markdown|txt|odt|docx|html|htm|py)$/i, '');
                 updateDocumentTitle(baseName || 'Dokument');
+
+                if (/\.docx$/i.test(file.name) || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+                    loadDocxFileIntoEditor(file);
+                    return;
+                }
 
                 if (/\.odt$/i.test(file.name) || file.type === 'application/vnd.oasis.opendocument.text') {
                     loadOdtFileIntoEditor(file);
@@ -3287,7 +3661,7 @@
                 const metaXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.2">
  <office:meta>
-  <meta:generator>NotoWrite Studio 4.6</meta:generator>
+  <meta:generator>NotoWrite Studio 4.7</meta:generator>
   <dc:title>${escapeXml(docFilename.value || 'Dokument')}</dc:title>
   <meta:creation-date>${nowIso}</meta:creation-date>
   <dc:date>${nowIso}</dc:date>
@@ -3424,6 +3798,7 @@
                 const model = buildDocModel();
                 const rels = [];
                 const numInstances = []; // { abstractId, start }
+                const usedCodeLangs = new Set();
                 const pageForTables = getPageSetup();
                 let relCounter = 3;
 
@@ -3496,12 +3871,17 @@
                         }
                         case 'hr':
                             return paraXml('HorizontalLine', '');
-                        case 'code':
+                        case 'code': {
+                            // Sprache steckt im Formatvorlagen-Namen ("Code PYTHON"), wie im ODT-Export
+                            const id = codeLangId(b.lang);
+                            usedCodeLangs.add(id);
                             return b.lines.map((line, i) => {
                                 const before = i === 0 ? ' w:before="120"' : '';
                                 const after = i === b.lines.length - 1 ? ' w:after="160"' : '';
-                                return paraXml('Code', textRuns(line, ''), (before || after) ? `<w:spacing${before}${after}/>` : '');
+                                const style = i === 0 ? `Code${id}Anfang` : `Code${id}`;
+                                return paraXml(style, textRuns(line, ''), (before || after) ? `<w:spacing${before}${after}/>` : '');
                             }).join('');
+                        }
                         case 'list': {
                             const level = ctx.list ? Math.min(8, ctx.list.level + 1) : 0;
                             // Jede Liste bekommt eine eigene Nummerierung, damit sie wieder bei 1 (bzw. "start") beginnt
@@ -3579,6 +3959,8 @@
 <w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="60"/><w:contextualSpacing/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="CBD5E1"/></w:pBdr><w:ind w:left="567" w:right="567"/></w:pPr><w:rPr><w:i/><w:color w:val="475569"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="142"/></w:pPr><w:rPr>${mono}<w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr></w:style>
+${Array.from(usedCodeLangs).map(id => `<w:style w:type="paragraph" w:styleId="Code${id}"><w:name w:val="Code ${id}"/><w:basedOn w:val="Code"/><w:next w:val="Code${id}"/></w:style>
+<w:style w:type="paragraph" w:styleId="Code${id}Anfang"><w:name w:val="Code ${id} Anfang"/><w:basedOn w:val="Code${id}"/><w:next w:val="Code${id}"/></w:style>`).join('\n')}
 <w:style w:type="paragraph" w:styleId="HorizontalLine"><w:name w:val="Horizontal Line"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="94A3B8"/></w:pBdr><w:spacing w:before="160" w:after="200"/></w:pPr><w:rPr><w:sz w:val="12"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="TableContents"><w:name w:val="Table Contents"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="TableHeading"><w:name w:val="Table Heading"/><w:basedOn w:val="TableContents"/><w:rPr><w:b/><w:bCs/></w:rPr></w:style>
@@ -3625,7 +4007,7 @@ ${rels.map(r => `<Relationship Id="${r.id}" Type="http://schemas.openxmlformats.
                 const coreXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <dc:title>${escapeXml(docFilename.value || 'Dokument')}</dc:title>
-<dc:creator>NotoWrite Studio 4.6</dc:creator>
+<dc:creator>NotoWrite Studio 4.7</dc:creator>
 <dcterms:created xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:created>
 <dcterms:modified xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:modified>
 </cp:coreProperties>`;
@@ -3698,7 +4080,7 @@ ${rels.map(r => `<Relationship Id="${r.id}" Type="http://schemas.openxmlformats.
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="generator" content="NotoWrite Studio 4.6">
+<meta name="generator" content="NotoWrite Studio 4.7">
 <title>${escapeHtml(docTitle || 'Dokument')}</title>
 <style>
 body { font-family: 'Noto Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f8fafc; color: #1e293b; margin: 0; padding: 2rem 1rem; line-height: 1.7; }

@@ -34,12 +34,16 @@ Bei neuen Versionen in `sw.js` den Wert `CACHE_NAME` hochzählen.
 - Text schreiben
 - Verschiedene Formatvorlagen (Überschriften, Liste)
 - Formatierung Fett, Kursiv
-- Dateien öffnen und speichern (Dateiformate: txt und md)
+- Dateien öffnen und speichern (txt, md, odt, docx, html, py)
+- Drucken und PDF-Export
 - Ansicht für verschiedene Programmiersprachen
 - Split-Ansicht (Markdown-Editor und Voransicht)
 - reine Markdown-Ansicht
 
 ## Versionen ##
+
+### Version 4.7 ###
+- Word-Dateien (DOCX) öffnen: Überschriften, Listen, Tabellen, Code-Blöcke, Zitate, Links und Formatierungen werden übernommen
 
 ### Version 4.6 ###
 - Installierbare Web-App (PWA) für Android und Desktop, läuft komplett offline
