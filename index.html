@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f172a">
     <meta name="mobile-web-app-capable" content="yes">
     <title>NotoWrite Studio – (c) Tobias Schunn</title>
-    <!-- VERSION 4.7 (DOCX-Dateien öffnen; installierbare Web-App/PWA, komplett offline) -->
+    <!-- VERSION 4.8 (E-Mails öffnen: .eml und Outlook .msg; DOCX öffnen; PWA, komplett offline) -->
     <!-- erstellt mit Gemini -->
 
     <!-- Web-App-Manifest & Symbole (Installation auf Android über "Zum Startbildschirm hinzufügen") -->
@@ -486,7 +486,7 @@
 <body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-[100dvh] flex flex-col overflow-hidden select-none transition-colors duration-200">
 
     <!-- Versteckter Datei-Input für .txt, .md, .odt, .html und .py -->
-    <input type="file" id="file-input" accept=".txt,.md,.markdown,.odt,.docx,.html,.htm,.py,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,application/vnd.oasis.opendocument.text,text/html,text/x-python,application/x-python-code" class="hidden">
+    <input type="file" id="file-input" accept=".txt,.md,.markdown,.odt,.docx,.html,.htm,.py,.eml,.msg,message/rfc822,application/vnd.ms-outlook,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,application/vnd.oasis.opendocument.text,text/html,text/x-python,application/x-python-code" class="hidden">
 
     <!-- Drag & Drop Overlay -->
     <div id="drop-overlay" class="fixed inset-0 bg-blue-600/80 backdrop-blur-sm z-50 hidden flex-col items-center justify-center text-white p-4">
@@ -495,7 +495,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
             </svg>
             <h2 class="text-lg font-bold mb-1">Datei hier ablegen</h2>
-            <p class="text-xs text-blue-100">Unterstützte Formate: <strong>.TXT</strong>, <strong>.MD</strong>, <strong>.ODT</strong>, <strong>.DOCX</strong>, <strong>.HTML</strong> und <strong>.PY</strong></p>
+            <p class="text-xs text-blue-100">Unterstützte Formate: <strong>.TXT</strong>, <strong>.MD</strong>, <strong>.ODT</strong>, <strong>.DOCX</strong>, <strong>.HTML</strong>, <strong>.PY</strong> sowie E-Mails (<strong>.EML</strong>, <strong>.MSG</strong>)</p>
         </div>
     </div>
 
@@ -631,7 +631,7 @@
                 <span>Neu</span>
             </button>
 
-            <button id="btn-open" class="px-1.5 py-1 text-[11px] font-medium rounded text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border border-slate-300 dark:border-slate-700 flex items-center gap-1 transition shadow-sm shrink-0" title=".txt, .md, .odt, .docx, .html oder .py Datei öffnen">
+            <button id="btn-open" class="px-1.5 py-1 text-[11px] font-medium rounded text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border border-slate-300 dark:border-slate-700 flex items-center gap-1 transition shadow-sm shrink-0" title=".txt, .md, .odt, .docx, .html, .py oder E-Mail (.eml, .msg) öffnen">
                 <svg class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"></path>
                 </svg>
@@ -3078,9 +3078,609 @@
                 }
             }
 
+            // -------------------------------------------------------------------------
+            // E-MAIL-IMPORT (.eml und Outlook .msg) -> Dokument mit Kopfblock + Mailtext
+            // Ohne zusätzliche Bibliothek: EML wird als MIME gelesen, MSG über einen
+            // kleinen Leser für das Outlook-Containerformat (Compound File Binary).
+            // -------------------------------------------------------------------------
+
+            function decodeBytes(bytes, charset) {
+                let cs = String(charset || 'utf-8').trim().toLowerCase().replace(/^["']|["']$/g, '');
+                if (cs === 'utf8') cs = 'utf-8';
+                if (/^(us-)?ascii$/.test(cs)) cs = 'windows-1252';
+                try {
+                    return new TextDecoder(cs, { fatal: false }).decode(bytes);
+                } catch (e) {
+                    return new TextDecoder('windows-1252').decode(bytes);
+                }
+            }
+
+            function binaryStringToBytes(str) {
+                const out = new Uint8Array(str.length);
+                for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xff;
+                return out;
+            }
+
+            function decodeQuotedPrintable(str) {
+                const s = str.replace(/=\r?\n/g, '');
+                const out = [];
+                for (let i = 0; i < s.length; i++) {
+                    if (s[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(s.substr(i + 1, 2))) {
+                        out.push(parseInt(s.substr(i + 1, 2), 16));
+                        i += 2;
+                    } else {
+                        out.push(s.charCodeAt(i) & 0xff);
+                    }
+                }
+                return new Uint8Array(out);
+            }
+
+            function decodeBase64ToBytes(str) {
+                const clean = str.replace(/[^A-Za-z0-9+/=]/g, '');
+                try {
+                    return binaryStringToBytes(atob(clean));
+                } catch (e) {
+                    return new Uint8Array(0);
+                }
+            }
+
+            // =?utf-8?Q?Gr=C3=BC=C3=9Fe?= / =?iso-8859-1?B?...?=
+            function decodeMimeWords(value) {
+                return String(value || '')
+                    .replace(/(=\?[^?]+\?[bqBQ]\?[^?]*\?=)\s+(?==\?[^?]+\?[bqBQ]\?)/g, '$1')
+                    .replace(/=\?([^?*]+)(?:\*[^?]*)?\?([bqBQ])\?([^?]*)\?=/g, (m, cs, enc, txt) => {
+                        const bytes = enc.toUpperCase() === 'B'
+                            ? decodeBase64ToBytes(txt)
+                            : decodeQuotedPrintable(txt.replace(/_/g, ' '));
+                        return decodeBytes(bytes, cs);
+                    });
+            }
+
+            function parseMimeHeaders(headerText) {
+                const headers = {};
+                headerText.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).forEach(line => {
+                    const idx = line.indexOf(':');
+                    if (idx <= 0) return;
+                    const key = line.slice(0, idx).trim().toLowerCase();
+                    const val = line.slice(idx + 1).trim();
+                    headers[key] = headers[key] ? headers[key] + ', ' + val : val;
+                });
+                return headers;
+            }
+
+            function headerParam(value, name) {
+                const re = new RegExp(`(?:^|;)\\s*${name}\\*?=\\s*("([^"]*)"|[^;\\s]*)`, 'i');
+                const m = String(value || '').match(re);
+                if (!m) return '';
+                let v = m[2] !== undefined ? m[2] : m[1];
+                // RFC 2231: filename*=utf-8''Gr%C3%BC%C3%9Fe.pdf
+                const ext = v.match(/^([^']*)'[^']*'(.*)$/);
+                if (ext) {
+                    try { v = decodeBytes(binaryStringToBytes(unescape(ext[2])), ext[1] || 'utf-8'); } catch (e) { /* unverändert lassen */ }
+                }
+                return decodeMimeWords(v);
+            }
+
+            // Liest einen MIME-Teil rekursiv; sammelt Text, HTML und Anhangnamen
+            function walkMimePart(raw, result, depth = 0) {
+                const sep = raw.search(/\r?\n\r?\n/);
+                const headerText = sep >= 0 ? raw.slice(0, sep) : raw;
+                const bodyRaw = sep >= 0 ? raw.slice(sep).replace(/^\r?\n\r?\n/, '') : '';
+                const headers = parseMimeHeaders(headerText);
+                if (depth === 0) result.headers = headers;
+
+                const ctype = headers['content-type'] || 'text/plain; charset=us-ascii';
+                const mime = ctype.split(';')[0].trim().toLowerCase();
+                const disposition = (headers['content-disposition'] || '').toLowerCase();
+                const filename = headerParam(headers['content-disposition'], 'filename') || headerParam(ctype, 'name');
+
+                if (mime.startsWith('multipart/') && depth < 10) {
+                    const boundary = headerParam(ctype, 'boundary');
+                    if (!boundary) return;
+                    const esc = boundary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    const parts = bodyRaw.split(new RegExp(`\\r?\\n?--${esc}(?:--)?[ \\t]*(?:\\r?\\n|$)`));
+                    parts.slice(1).forEach(part => {
+                        if (part.trim()) walkMimePart(part, result, depth + 1);
+                    });
+                    return;
+                }
+
+                if (mime === 'message/rfc822' && depth < 10) {
+                    result.attachments.push(filename || 'Weitergeleitete Nachricht.eml');
+                    return;
+                }
+
+                const isAttachment = disposition.startsWith('attachment') || (filename && !mime.startsWith('text/'));
+                if (isAttachment) {
+                    result.attachments.push(filename || mime);
+                    return;
+                }
+                if (mime !== 'text/plain' && mime !== 'text/html') {
+                    if (mime.startsWith('image/')) result.images++;
+                    return;
+                }
+
+                const cte = (headers['content-transfer-encoding'] || '').trim().toLowerCase();
+                let bytes;
+                if (cte === 'base64') bytes = decodeBase64ToBytes(bodyRaw);
+                else if (cte === 'quoted-printable') bytes = decodeQuotedPrintable(bodyRaw);
+                else bytes = binaryStringToBytes(bodyRaw);
+                const text = decodeBytes(bytes, headerParam(ctype, 'charset') || 'utf-8');
+
+                if (mime === 'text/html' && !result.html) result.html = text;
+                else if (mime === 'text/plain' && !result.text) result.text = text;
+            }
+
+            function parseEml(arrayBuffer) {
+                const raw = decodeBytes(new Uint8Array(arrayBuffer), 'latin1');
+                const result = { headers: {}, html: '', text: '', attachments: [], images: 0 };
+                walkMimePart(raw, result, 0);
+                const h = result.headers;
+                const date = h.date ? new Date(h.date) : null;
+                return {
+                    subject: decodeMimeWords(h.subject || ''),
+                    from: decodeMimeWords(h.from || ''),
+                    to: decodeMimeWords(h.to || ''),
+                    cc: decodeMimeWords(h.cc || ''),
+                    date: date && !isNaN(date) ? date : null,
+                    dateRaw: h.date || '',
+                    html: result.html,
+                    text: result.text,
+                    attachments: result.attachments,
+                    images: result.images
+                };
+            }
+
+            // ---- Outlook .msg: Compound File Binary (MS-CFB) lesen ----
+            function parseCompoundFile(arrayBuffer) {
+                const dv = new DataView(arrayBuffer);
+                const u8 = new Uint8Array(arrayBuffer);
+                if (dv.getUint32(0, true) !== 0xE011CFD0 || dv.getUint32(4, true) !== 0xE11AB1A1) {
+                    throw new Error('Keine Outlook-MSG-Datei (falsche Signatur)');
+                }
+                const secSize = 1 << dv.getUint16(30, true);
+                const miniSize = 1 << dv.getUint16(32, true);
+                const firstDirSec = dv.getUint32(48, true);
+                const miniCutoff = dv.getUint32(56, true);
+                const firstMiniFat = dv.getUint32(60, true);
+                let difatSec = dv.getUint32(68, true);
+                const ENDCHAIN = 0xFFFFFFFE;
+                const secOffset = s => (s + 1) * secSize;
+
+                const fatSectors = [];
+                for (let i = 0; i < 109; i++) {
+                    const s = dv.getUint32(76 + i * 4, true);
+                    if (s < 0xFFFFFFFA) fatSectors.push(s);
+                }
+                let guard = 0;
+                while (difatSec < 0xFFFFFFFA && guard++ < 100000) {
+                    const off = secOffset(difatSec);
+                    const per = secSize / 4 - 1;
+                    for (let i = 0; i < per; i++) {
+                        const s = dv.getUint32(off + i * 4, true);
+                        if (s < 0xFFFFFFFA) fatSectors.push(s);
+                    }
+                    difatSec = dv.getUint32(off + per * 4, true);
+                }
+                const perSec = secSize / 4;
+                const fat = new Uint32Array(fatSectors.length * perSec);
+                fatSectors.forEach((s, i) => {
+                    const off = secOffset(s);
+                    for (let j = 0; j < perSec && off + j * 4 + 4 <= u8.length; j++) fat[i * perSec + j] = dv.getUint32(off + j * 4, true);
+                });
+
+                function chain(start, table) {
+                    const out = [];
+                    let s = start;
+                    let n = 0;
+                    while (s < 0xFFFFFFFA && s !== ENDCHAIN && n++ < table.length + 1) {
+                        out.push(s);
+                        s = table[s];
+                    }
+                    return out;
+                }
+                function readBig(start, size) {
+                    const secs = chain(start, fat);
+                    const out = new Uint8Array(secs.length * secSize);
+                    secs.forEach((s, i) => out.set(u8.subarray(secOffset(s), secOffset(s) + secSize), i * secSize));
+                    return size !== undefined ? out.subarray(0, size) : out;
+                }
+
+                const dirData = readBig(firstDirSec);
+                const ddv = new DataView(dirData.buffer, dirData.byteOffset, dirData.byteLength);
+                const entries = [];
+                for (let off = 0; off + 128 <= dirData.length; off += 128) {
+                    const nameLen = ddv.getUint16(off + 64, true);
+                    const name = nameLen > 2 ? new TextDecoder('utf-16le').decode(dirData.subarray(off, off + nameLen - 2)) : '';
+                    entries.push({
+                        name,
+                        type: dirData[off + 66],
+                        left: ddv.getUint32(off + 68, true),
+                        right: ddv.getUint32(off + 72, true),
+                        child: ddv.getUint32(off + 76, true),
+                        start: ddv.getUint32(off + 116, true),
+                        size: ddv.getUint32(off + 120, true)
+                    });
+                }
+                const root = entries[0];
+                const miniStream = readBig(root.start, root.size);
+                const miniFatBytes = firstMiniFat < 0xFFFFFFFA ? readBig(firstMiniFat) : new Uint8Array(0);
+                const miniFat = new Uint32Array(miniFatBytes.buffer.slice(miniFatBytes.byteOffset, miniFatBytes.byteOffset + (miniFatBytes.byteLength & ~3)));
+
+                function readEntry(e) {
+                    if (e.size < miniCutoff) {
+                        const secs = chain(e.start, miniFat);
+                        const out = new Uint8Array(secs.length * miniSize);
+                        secs.forEach((s, i) => out.set(miniStream.subarray(s * miniSize, s * miniSize + miniSize), i * miniSize));
+                        return out.subarray(0, e.size);
+                    }
+                    return readBig(e.start, e.size);
+                }
+
+                function childrenOf(entry) {
+                    const map = {};
+                    const stack = [entry.child];
+                    let n = 0;
+                    while (stack.length && n++ < entries.length * 2) {
+                        const id = stack.pop();
+                        if (id === 0xFFFFFFFF || !entries[id]) continue;
+                        const e = entries[id];
+                        map[e.name] = e;
+                        stack.push(e.left, e.right);
+                    }
+                    return map;
+                }
+
+                function storage(entry) {
+                    const kids = childrenOf(entry);
+                    return {
+                        names: Object.keys(kids),
+                        stream: name => (kids[name] && kids[name].type === 2 ? readEntry(kids[name]) : null),
+                        storage: name => (kids[name] && kids[name].type === 1 ? storage(kids[name]) : null)
+                    };
+                }
+                return storage(root);
+            }
+
+            // Komprimiertes RTF (MS-OXRTFCP, "LZFu") entpacken
+            function decompressRtf(data) {
+                const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+                const compSize = dv.getUint32(0, true);
+                const rawSize = dv.getUint32(4, true);
+                const magic = dv.getUint32(8, true);
+                if (magic === 0x414C454D) return data.subarray(16, 16 + rawSize); // unkomprimiert
+                if (magic !== 0x75465A4C) throw new Error('Unbekanntes RTF-Format');
+                const prebuf = '{\\rtf1\\ansi\\mac\\deff0\\deftab720{\\fonttbl;}{\\f0\\fnil \\froman \\fswiss \\fmodern \\fscript \\fdecor MS Sans SerifSymbolArialTimes New RomanCourier{\\colortbl\\red0\\green0\\blue0\r\n\\par \\pard\\plain\\f0\\fs20\\b\\i\\u\\tab\\tx';
+                const dict = new Uint8Array(4096);
+                for (let i = 0; i < prebuf.length; i++) dict[i] = prebuf.charCodeAt(i);
+                let wpos = prebuf.length;
+                const out = [];
+                let pos = 16;
+                const end = Math.min(data.length, compSize + 4);
+                while (pos < end) {
+                    const flags = data[pos++];
+                    for (let bit = 0; bit < 8 && pos < end; bit++) {
+                        if (flags & (1 << bit)) {
+                            const ref = (data[pos] << 8) | data[pos + 1];
+                            pos += 2;
+                            const off = ref >> 4;
+                            const len = (ref & 0xF) + 2;
+                            if (off === (wpos & 0xFFF)) return new Uint8Array(out);
+                            for (let k = 0; k < len; k++) {
+                                const c = dict[(off + k) & 0xFFF];
+                                out.push(c);
+                                dict[wpos & 0xFFF] = c;
+                                wpos++;
+                            }
+                        } else {
+                            const c = data[pos++];
+                            out.push(c);
+                            dict[wpos & 0xFFF] = c;
+                            wpos++;
+                        }
+                    }
+                }
+                return new Uint8Array(out);
+            }
+
+            // Sehr einfacher RTF -> Text-Wandler (nur als Notlösung, wenn die Mail keinen Text-/HTML-Teil hat)
+            function rtfToPlainText(rtf, codepage) {
+                let out = '';
+                const skipStack = [];
+                let skip = false;
+                let i = 0;
+                const bytes = [];
+                const flushBytes = () => {
+                    if (bytes.length) { out += decodeBytes(new Uint8Array(bytes), codepage); bytes.length = 0; }
+                };
+                const destinations = /^(fonttbl|colortbl|stylesheet|info|pict|object|header|footer|themedata|colorschememapping|latentstyles|datastore|xmlnstbl|listtable|listoverridetable|rsidtbl|generator|mmathPr|htmltag)$/;
+                while (i < rtf.length) {
+                    const ch = rtf[i];
+                    if (ch === '{') { skipStack.push(skip); i++; continue; }
+                    if (ch === '}') { skip = skipStack.pop() || false; i++; continue; }
+                    if (ch === '\\') {
+                        const next = rtf[i + 1];
+                        if (next === '\\' || next === '{' || next === '}') { if (!skip) { flushBytes(); out += next; } i += 2; continue; }
+                        if (next === '\'') {
+                            if (!skip) bytes.push(parseInt(rtf.substr(i + 2, 2), 16));
+                            i += 4; continue;
+                        }
+                        if (next === '*') { skip = true; i += 2; continue; }
+                        const m = /^\\([a-zA-Z]+)(-?\d+)? ?/.exec(rtf.slice(i, i + 40));
+                        if (!m) { i += 2; continue; }
+                        i += m[0].length;
+                        const word = m[1];
+                        if (destinations.test(word)) { skip = true; continue; }
+                        if (word === 'htmlrtf') { skip = m[2] !== '0'; continue; }
+                        if (skip) continue;
+                        flushBytes();
+                        if (word === 'par' || word === 'line' || word === 'row') out += '\n';
+                        else if (word === 'tab' || word === 'cell') out += '\t';
+                        else if (word === 'u' && m[2]) { let cp = Number(m[2]); if (cp < 0) cp += 65536; out += String.fromCharCode(cp); if (rtf[i] === '?') i++; }
+                        continue;
+                    }
+                    if (ch === '\r' || ch === '\n') { i++; continue; }
+                    if (!skip) { flushBytes(); out += ch; }
+                    i++;
+                }
+                flushBytes();
+                return out.replace(/\n{3,}/g, '\n\n').trim();
+            }
+
+            function parseMsg(arrayBuffer) {
+                const root = parseCompoundFile(arrayBuffer);
+
+                function fixedProps(stg, headerSize) {
+                    const data = stg.stream('__properties_version1.0');
+                    const props = {};
+                    if (!data) return props;
+                    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+                    for (let off = headerSize; off + 16 <= data.length; off += 16) {
+                        const tag = dv.getUint32(off, true);
+                        const type = tag & 0xFFFF;
+                        const id = (tag >>> 16).toString(16).toUpperCase().padStart(4, '0');
+                        if (type === 0x0003) props[id] = dv.getInt32(off + 8, true);
+                        else if (type === 0x0040) {
+                            const ft = dv.getUint32(off + 8, true) + dv.getUint32(off + 12, true) * 4294967296;
+                            props[id] = ft ? new Date(ft / 10000 - 11644473600000) : null;
+                        }
+                    }
+                    return props;
+                }
+
+                const topProps = fixedProps(root, 32);
+                const cpid = topProps['3FDE'] || topProps['3FFD'];
+                const codepage = cpid === 65001 ? 'utf-8' : (cpid ? `windows-${cpid}` : 'windows-1252');
+
+                function prop(stg, id, asBytes = false) {
+                    const uni = stg.stream(`__substg1.0_${id}001F`);
+                    if (uni && !asBytes) return new TextDecoder('utf-16le').decode(uni).replace(/\0+$/, '');
+                    const ansi = stg.stream(`__substg1.0_${id}001E`);
+                    if (ansi && !asBytes) return decodeBytes(ansi, codepage).replace(/\0+$/, '');
+                    const bin = stg.stream(`__substg1.0_${id}0102`);
+                    if (bin) return asBytes ? bin : decodeBytes(bin, codepage);
+                    if (uni) return asBytes ? uni : '';
+                    return asBytes ? null : '';
+                }
+
+                const recipients = [];
+                const attachments = [];
+                root.names.forEach(name => {
+                    if (name.startsWith('__recip_version1.0_')) {
+                        const r = root.storage(name);
+                        const rp = fixedProps(r, 8);
+                        const display = prop(r, '3001');
+                        const email = prop(r, '39FE') || prop(r, '3003');
+                        recipients.push({ type: rp['0C15'] || 1, text: email && !/^\/o=/i.test(email) && email !== display ? (display ? `${display} <${email}>` : email) : display });
+                    } else if (name.startsWith('__attach_version1.0_')) {
+                        const a = root.storage(name);
+                        const att = prop(a, '3707') || prop(a, '3704') || prop(a, '3001');
+                        if (att) attachments.push(att);
+                        else if (a.storage('__substg1.0_3701000D')) attachments.push('Eingebettete Nachricht');
+                    }
+                });
+
+                let html = '';
+                const htmlBytes = prop(root, '1013', true);
+                if (htmlBytes && htmlBytes.length) {
+                    const head = decodeBytes(htmlBytes.subarray(0, 2048), 'latin1');
+                    const metaCs = (head.match(/charset\s*=\s*["']?([\w-]+)/i) || [])[1];
+                    html = decodeBytes(htmlBytes, metaCs || codepage);
+                }
+                const text = prop(root, '1000');
+                let rtfText = '';
+                if (!html && !text) {
+                    const rtfComp = prop(root, '1009', true);
+                    if (rtfComp) {
+                        try { rtfText = rtfToPlainText(decodeBytes(decompressRtf(rtfComp), 'latin1'), codepage); } catch (e) { /* kein Text */ }
+                    }
+                }
+
+                const senderName = prop(root, '0C1A') || prop(root, '0042');
+                let senderMail = prop(root, '5D01') || prop(root, '0C1F') || prop(root, '0065');
+                if (/^\/o=/i.test(senderMail)) senderMail = '';
+                const listOf = t => recipients.filter(r => r.type === t).map(r => r.text).filter(Boolean).join(', ');
+
+                return {
+                    subject: prop(root, '0037'),
+                    from: senderMail && senderMail !== senderName ? (senderName ? `${senderName} <${senderMail}>` : senderMail) : senderName,
+                    to: listOf(1) || prop(root, '0E04'),
+                    cc: listOf(2) || prop(root, '0E03'),
+                    date: topProps['0039'] || topProps['0E06'] || null,
+                    dateRaw: '',
+                    html,
+                    text: text || rtfText,
+                    attachments,
+                    images: 0
+                };
+            }
+
+            // E-Mail-HTML auf die Elemente reduzieren, die der Editor kennt (keine Layouts, Farben, Skripte)
+            function sanitizeMailHtml(html) {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const bodyEl = doc.body || doc.documentElement;
+                bodyEl.querySelectorAll('script, style, head, title, meta, link, iframe, object, embed, noscript, svg, form, input, button, select, textarea, o\\:p').forEach(el => el.remove());
+                let images = 0;
+                bodyEl.querySelectorAll('img').forEach(img => { images++; img.remove(); });
+
+                const keep = new Set(['P', 'BR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'DEL', 'STRIKE', 'A', 'CODE', 'PRE', 'BLOCKQUOTE', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'HR']);
+                const blockLike = new Set(['DIV', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'CENTER', 'ADDRESS', 'ASIDE', 'NAV']);
+
+                function clean(node) {
+                    Array.from(node.childNodes).forEach(child => {
+                        if (child.nodeType === Node.COMMENT_NODE) { child.remove(); return; }
+                        if (child.nodeType !== Node.ELEMENT_NODE) return;
+                        clean(child);
+                        const tag = child.tagName.toUpperCase();
+                        if (keep.has(tag)) {
+                            const href = tag === 'A' ? child.getAttribute('href') : null;
+                            Array.from(child.attributes).forEach(a => child.removeAttribute(a.name));
+                            if (href && /^(https?:|mailto:)/i.test(href)) child.setAttribute('href', href);
+                            if (/^H[4-6]$/.test(tag)) {
+                                const h3 = doc.createElement('h3');
+                                while (child.firstChild) h3.appendChild(child.firstChild);
+                                child.replaceWith(h3);
+                            }
+                            return;
+                        }
+                        if (blockLike.has(tag)) {
+                            const hasBlock = Array.from(child.children).some(c => /^(P|DIV|H[1-6]|UL|OL|TABLE|PRE|BLOCKQUOTE|HR|SECTION|ARTICLE|CENTER)$/i.test(c.tagName));
+                            if (!hasBlock) {
+                                const p = doc.createElement('p');
+                                while (child.firstChild) p.appendChild(child.firstChild);
+                                child.replaceWith(p);
+                                return;
+                            }
+                        }
+                        // Unbekannte Elemente (span, font, ...) auflösen, Inhalt behalten
+                        const frag = doc.createDocumentFragment();
+                        while (child.firstChild) frag.appendChild(child.firstChild);
+                        child.replaceWith(frag);
+                    });
+                }
+                clean(bodyEl);
+
+                // Links ohne Text (z. B. um entfernte Bilder) entfernen
+                bodyEl.querySelectorAll('a').forEach(a => {
+                    if (!a.textContent.replace(/[\s\u00A0\u200B]/g, '')) a.remove();
+                });
+
+                // Layout-Tabellen (eine Spalte oder verschachtelt) auflösen, echte Datentabellen behalten
+                bodyEl.querySelectorAll('table').forEach(t => {
+                    const rows = Array.from(t.rows || []);
+                    const maxCols = Math.max(0, ...rows.map(r => r.cells.length));
+                    const nested = t.querySelector('table');
+                    const hasBlocks = t.querySelector('p, ul, ol, h1, h2, h3, pre, blockquote');
+                    const cells = rows.flatMap(r => Array.from(r.cells));
+                    const emptyCells = cells.filter(c => !c.textContent.replace(/[\s\u00A0\u200B]/g, '')).length;
+                    if (maxCols <= 1 || nested || hasBlocks || emptyCells * 2 >= cells.length) {
+                        const frag = doc.createDocumentFragment();
+                        rows.forEach(r => Array.from(r.cells).forEach(c => {
+                            const p = doc.createElement(c.querySelector('p, ul, ol, h1, h2, h3, pre, blockquote, table') ? 'div' : 'p');
+                            while (c.firstChild) p.appendChild(c.firstChild);
+                            frag.appendChild(p);
+                        }));
+                        t.replaceWith(frag);
+                    }
+                });
+                bodyEl.querySelectorAll('div').forEach(d => {
+                    const frag = doc.createDocumentFragment();
+                    while (d.firstChild) frag.appendChild(d.firstChild);
+                    d.replaceWith(frag);
+                });
+
+                // Leere Absätze (Outlook: <p>&nbsp;</p>) entfernen
+                bodyEl.querySelectorAll('p, li, h1, h2, h3').forEach(el => {
+                    if (!el.textContent.replace(/[\s\u00A0\u200B]/g, '') && !el.querySelector('hr, table')) el.remove();
+                });
+                // Leere Tabellen nach dem Aufräumen entfernen
+                bodyEl.querySelectorAll('table').forEach(t => { if (!t.textContent.replace(/[\s\u00A0\u200B]/g, '')) t.remove(); });
+                let out = bodyEl.innerHTML;
+                // Überschriften des Mailtexts eine Ebene tiefer (H1 = Betreff)
+                out = out.replace(/<(\/?)h2>/g, '<$1h3>').replace(/<(\/?)h1>/g, '<$1h2>');
+                return { html: out, images };
+            }
+
+            function plainTextToHtml(text) {
+                const lines = String(text || '').replace(/\r\n?/g, '\n').split(/\n{2,}/);
+                return lines.map(block => {
+                    const t = block.replace(/^\n+|\n+$/g, '');
+                    if (!t.trim()) return '';
+                    if (/^(>[^\n]*\n?)+$/.test(t)) {
+                        return `<blockquote><p>${escapeHtml(t.replace(/^> ?/gm, '')).replace(/\n/g, '<br>')}</p></blockquote>`;
+                    }
+                    const linked = escapeHtml(t).replace(/(https?:\/\/[^\s<>"]+)/g, '<a href="$1">$1</a>');
+                    return `<p>${linked.replace(/\n/g, '<br>')}</p>`;
+                }).join('');
+            }
+
+            async function loadMailFileIntoEditor(file, kind) {
+                try {
+                    const buf = await file.arrayBuffer();
+                    const mail = kind === 'msg' ? parseMsg(buf) : parseEml(buf);
+
+                    let bodyHtml = '';
+                    let images = mail.images || 0;
+                    if (mail.html && mail.html.trim()) {
+                        const sanitized = sanitizeMailHtml(mail.html);
+                        bodyHtml = sanitized.html;
+                        images += sanitized.images;
+                    }
+                    if (!bodyHtml.replace(/<[^>]+>/g, '').trim() && mail.text) {
+                        bodyHtml = plainTextToHtml(mail.text);
+                    }
+
+                    const dateText = mail.date
+                        ? mail.date.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                        : mail.dateRaw;
+                    const meta = [
+                        ['Von', mail.from],
+                        ['An', mail.to],
+                        ['Cc', mail.cc],
+                        ['Datum', dateText]
+                    ].filter(([, v]) => v && String(v).trim())
+                        .map(([k, v]) => `<strong>${k}:</strong> ${escapeHtml(String(v).replace(/\s+/g, ' ').trim())}`)
+                        .join('<br>');
+
+                    const subject = (mail.subject || '').trim() || '(Ohne Betreff)';
+                    let html = `<h1>${escapeHtml(subject)}</h1>`;
+                    if (meta) html += `<p>${meta}</p>`;
+                    html += '<hr>';
+                    html += bodyHtml || '<p><br></p>';
+                    if (mail.attachments.length) {
+                        html += `<hr><p><strong>Anhänge:</strong></p><ul>${mail.attachments.map(a => `<li>${escapeHtml(a)}</li>`).join('')}</ul>`;
+                    }
+
+                    visualEditor.innerHTML = html;
+                    // Betreff als Dateiname vorschlagen
+                    const safeName = subject.replace(/^(re|aw|wg|fw|fwd)\s*:\s*/i, '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_').slice(0, 60);
+                    if (safeName && safeName !== '(Ohne_Betreff)') updateDocumentTitle(safeName);
+                    highlightAllCodeBlocks();
+                    syncVisualToMarkdown();
+                    updateActiveFormatState();
+                    updateStats();
+                    showToast(`E-Mail "${file.name}" geöffnet`);
+                    if (images > 0) {
+                        setTimeout(() => showToast(`Hinweis: ${images} Bild(er) wurden nicht übernommen`), 2800);
+                    }
+                } catch (err) {
+                    console.error('E-Mail-Importfehler:', err);
+                    showToast(`Fehler beim Öffnen der ${kind === 'msg' ? 'MSG' : 'EML'}-Datei`);
+                }
+            }
+
             function loadFileIntoEditor(file) {
-                const baseName = file.name.replace(/\.(md|markdown|txt|odt|docx|html|htm|py)$/i, '');
+                const baseName = file.name.replace(/\.(md|markdown|txt|odt|docx|html|htm|py|eml|msg)$/i, '');
                 updateDocumentTitle(baseName || 'Dokument');
+
+                if (/\.eml$/i.test(file.name) || file.type === 'message/rfc822') {
+                    loadMailFileIntoEditor(file, 'eml');
+                    return;
+                }
+                if (/\.msg$/i.test(file.name) || file.type === 'application/vnd.ms-outlook') {
+                    loadMailFileIntoEditor(file, 'msg');
+                    return;
+                }
 
                 if (/\.docx$/i.test(file.name) || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
                     loadDocxFileIntoEditor(file);
@@ -3661,7 +4261,7 @@
                 const metaXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.2">
  <office:meta>
-  <meta:generator>NotoWrite Studio 4.7</meta:generator>
+  <meta:generator>NotoWrite Studio 4.8</meta:generator>
   <dc:title>${escapeXml(docFilename.value || 'Dokument')}</dc:title>
   <meta:creation-date>${nowIso}</meta:creation-date>
   <dc:date>${nowIso}</dc:date>
@@ -4007,7 +4607,7 @@ ${rels.map(r => `<Relationship Id="${r.id}" Type="http://schemas.openxmlformats.
                 const coreXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <dc:title>${escapeXml(docFilename.value || 'Dokument')}</dc:title>
-<dc:creator>NotoWrite Studio 4.7</dc:creator>
+<dc:creator>NotoWrite Studio 4.8</dc:creator>
 <dcterms:created xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:created>
 <dcterms:modified xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:modified>
 </cp:coreProperties>`;
@@ -4080,7 +4680,7 @@ ${rels.map(r => `<Relationship Id="${r.id}" Type="http://schemas.openxmlformats.
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="generator" content="NotoWrite Studio 4.7">
+<meta name="generator" content="NotoWrite Studio 4.8">
 <title>${escapeHtml(docTitle || 'Dokument')}</title>
 <style>
 body { font-family: 'Noto Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f8fafc; color: #1e293b; margin: 0; padding: 2rem 1rem; line-height: 1.7; }

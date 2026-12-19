@@ -35,12 +35,17 @@ Bei neuen Versionen in `sw.js` den Wert `CACHE_NAME` hochzählen.
 - Verschiedene Formatvorlagen (Überschriften, Liste)
 - Formatierung Fett, Kursiv
 - Dateien öffnen und speichern (txt, md, odt, docx, html, py)
+- E-Mails öffnen (eml, msg) und in Markdown umwandeln
 - Drucken und PDF-Export
 - Ansicht für verschiedene Programmiersprachen
 - Split-Ansicht (Markdown-Editor und Voransicht)
 - reine Markdown-Ansicht
 
 ## Versionen ##
+
+### Version 4.8 ###
+- E-Mails öffnen: `.eml` und Outlook `.msg` (Betreff, Von, An, Cc, Datum, Mailtext, Anhangnamen) – danach z. B. als Markdown speichern
+- ohne zusätzliche Bibliothek, funktioniert offline
 
 ### Version 4.7 ###
 - Word-Dateien (DOCX) öffnen: Überschriften, Listen, Tabellen, Code-Blöcke, Zitate, Links und Formatierungen werden übernommen
