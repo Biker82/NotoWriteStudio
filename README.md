@@ -7,7 +7,7 @@
 
 &#x27A1; **Einfaches und übersichtliches Textverarbeitungsprogramm**
 
-*erstellt mit Gemini Argon*
+*erstellt mit Gemini Argon und verbessert mit Claude Opus 5.5*
 
 
 ![NotoWrite_Studio1.jpg](NotoWrite_Studio1.jpg)
