@@ -1,6 +1,6 @@
 // NotoWrite Studio – Service Worker: hält alle App-Dateien für den Offline-Betrieb bereit.
 // Bei jeder neuen Version CACHE_NAME erhöhen, damit die App die neuen Dateien lädt.
-const CACHE_NAME = 'notowrite-4.8.1';
+const CACHE_NAME = 'notowrite-4.8.2';
 const APP_FILES = [
   './',
   './index.html',

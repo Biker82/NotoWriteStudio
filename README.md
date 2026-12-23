@@ -43,6 +43,9 @@ Bei neuen Versionen in `sw.js` den Wert `CACHE_NAME` hochzählen.
 
 ## Versionen ##
 
+### Version 4.8.2 ###
+- Seitenumbruch-Linien im Editor entfernt
+
 ### Version 4.8.1 ###
 - Schlägt das Speichern am gewählten Ort fehl (z. B. auf einem Netzlaufwerk), erscheint eine Meldung und die Datei wird heruntergeladen
 
