@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f172a">
     <meta name="mobile-web-app-capable" content="yes">
     <title>NotoWrite Studio – (c) Tobias Schunn</title>
-    <!-- VERSION 4.8 (E-Mails öffnen: .eml und Outlook .msg; DOCX öffnen; PWA, komplett offline) -->
+    <!-- VERSION 4.8.1 (Schreibfehler beim Speichern, z. B. auf Netzlaufwerken, werden gemeldet; E-Mails öffnen: .eml und Outlook .msg; DOCX öffnen; PWA, komplett offline) -->
     <!-- erstellt mit Gemini -->
 
     <!-- Web-App-Manifest & Symbole (Installation auf Android über "Zum Startbildschirm hinzufügen") -->
@@ -4806,24 +4806,38 @@ ${bodyHtml}
                     setTimeout(() => showToast(`Hinweis: ${exportStats.images} Bild(er) werden in .${extension.toUpperCase()} nicht übernommen`), 2800);
                 }
 
+                let writeError = null;
                 if (window.showSaveFilePicker) {
+                    let handle = null;
                     try {
-                        const handle = await window.showSaveFilePicker({
+                        handle = await window.showSaveFilePicker({
                             suggestedName: fullFilename,
                             types: [{
                                 description: fileDescription,
                                 accept: pickerAccept
                             }]
                         });
-                        const writable = await handle.createWritable();
-                        await writable.write(blob);
-                        await writable.close();
-                        const savedBase = handle.name.replace(/\.(md|markdown|txt|odt|docx|html|htm|py)$/i, '');
-                        updateDocumentTitle(savedBase);
-                        showToast(`Als "${handle.name}" gespeichert`);
-                        return;
                     } catch (err) {
-                        if (err.name === 'AbortError') return;
+                        if (err.name === 'AbortError') return; // Dialog abgebrochen
+                        console.warn('Speichern-Dialog nicht verfügbar:', err);
+                    }
+
+                    if (handle) {
+                        // Ab hier ist jeder Fehler ein Schreibfehler (z. B. Netzlaufwerk), auch ein "AbortError"
+                        let writable = null;
+                        try {
+                            writable = await handle.createWritable();
+                            await writable.write(blob);
+                            await writable.close();
+                            const savedBase = handle.name.replace(/\.(md|markdown|txt|odt|docx|html|htm|py)$/i, '');
+                            updateDocumentTitle(savedBase);
+                            showToast(`Als "${handle.name}" gespeichert`);
+                            return;
+                        } catch (err) {
+                            console.error('Schreibfehler am gewählten Ort:', err);
+                            writeError = err;
+                            if (writable) writable.abort().catch(() => {});
+                        }
                     }
                 }
 
@@ -4834,8 +4848,13 @@ ${bodyHtml}
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
-                URL.revokeObjectURL(url);
-                showToast(`"${fullFilename}" gespeichert`);
+                // Erst später freigeben: Der Browser liest die Daten evtl. erst nach seinem Speichern-Dialog
+                setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+                if (writeError) {
+                    showToast(`Speichern am gewählten Ort fehlgeschlagen (${writeError.name}). "${fullFilename}" wird stattdessen heruntergeladen.`, 10000);
+                } else {
+                    showToast(`"${fullFilename}" wird heruntergeladen`);
+                }
             }
 
             document.getElementById('btn-save-md').addEventListener('click', () => saveDocumentAs('md'));
@@ -5199,7 +5218,7 @@ ${bodyHtml}
             }
 
             let toastTimeout = null;
-            function showToast(message) {
+            function showToast(message, duration = 2600) {
                 const toast = document.getElementById('toast');
                 const toastMsg = document.getElementById('toast-msg');
                 toastMsg.textContent = message;
@@ -5207,7 +5226,7 @@ ${bodyHtml}
                 if (toastTimeout) clearTimeout(toastTimeout);
                 toastTimeout = setTimeout(() => {
                     toast.classList.add('translate-y-16', 'opacity-0');
-                }, 2600);
+                }, duration);
             }
 
             // =========================================================================
