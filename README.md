@@ -41,7 +41,29 @@ Bei neuen Versionen in `sw.js` den Wert `CACHE_NAME` hochzählen.
 - Split-Ansicht (Markdown-Editor und Voransicht)
 - reine Markdown-Ansicht
 
+## Tastaturkürzel ##
+
+| Kürzel | Wirkung |
+| --- | --- |
+| Strg+A | Alles markieren |
+| Strg+C / Strg+X / Strg+V | Kopieren / Ausschneiden / Einfügen |
+| Strg+D | Absatz, Listenpunkt oder Tabellenzeile duplizieren (Markdown-Ansicht: Zeile) |
+| Entf | Löschen |
+| Strg+Z / Strg+Y (oder Strg+Umschalt+Z) | Rückgängig / Wiederholen |
+| Alt+N | Neues Dokument |
+| Strg+O / Strg+S | Öffnen / Speichern (im zuletzt geöffneten oder gespeicherten Format, sonst .md) |
+| Strg+B / Strg+I / Strg+U | Fett / Kursiv / Unterstrichen |
+| Enter / Umschalt+Enter im Suchfeld | Suchen, dann nächster / vorheriger Treffer |
+| Esc | Fenster schließen |
+
 ## Versionen ##
+
+### Version 4.9 ###
+- Tastaturkürzel wie in PicPlain (siehe oben)
+- Rückgängig/Wiederholen gilt jetzt auch für Formatvorlagen, „Alle ersetzen“ und „Neu“
+- Suche springt mit Cursor und Bildschirm zur Fundstelle, das Suchen-Fenster verdeckt sie nicht mehr; funktioniert auch in der Markdown-Ansicht
+- Suchen-Fenster neu gestaltet
+- Unterstrichener Text bleibt in Markdown als `<u>` erhalten
 
 ### Version 4.8.2 ###
 - Seitenumbruch-Linien im Editor entfernt

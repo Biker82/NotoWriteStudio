@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f172a">
     <meta name="mobile-web-app-capable" content="yes">
     <title>NotoWrite Studio – (c) Tobias Schunn</title>
-    <!-- VERSION 4.8.2 (ohne Seitenumbruch-Linien im Editor; Schreibfehler beim Speichern, z. B. auf Netzlaufwerken, werden gemeldet; E-Mails öffnen: .eml und Outlook .msg; DOCX öffnen; PWA, komplett offline) -->
+    <!-- VERSION 4.9 (Tastaturkürzel, Rückgängig-Verlauf, Suche springt zur Fundstelle; ohne Seitenumbruch-Linien im Editor; Schreibfehler beim Speichern, z. B. auf Netzlaufwerken, werden gemeldet; E-Mails öffnen: .eml und Outlook .msg; DOCX öffnen; PWA, komplett offline) -->
     <!-- erstellt mit Gemini -->
 
     <!-- Web-App-Manifest & Symbole (Installation auf Android über "Zum Startbildschirm hinzufügen") -->
@@ -350,6 +350,9 @@
             border-color: #1d4ed8 !important;
         }
 
+        /* Aktuelle Fundstelle der Suche */
+        ::highlight(search-hit) { background-color: #fde047; color: #0f172a; }
+
         /* Verschiebbare Kopfzeilen für schwebende Dialogfenster */
         .draggable-header {
             touch-action: none;
@@ -613,14 +616,14 @@
 
         <!-- Gruppe 4: Datei-Aktionen (Neu, Öffnen, .MD, .TXT, .ODT, .HTML, .PY) & Ansichten -->
         <div class="flex items-center gap-1 shrink-0 ml-auto">
-            <button id="btn-new" class="px-1.5 py-1 text-[11px] font-medium rounded text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border border-slate-300 dark:border-slate-700 flex items-center gap-0.5 transition shrink-0" title="Leeres Dokument erstellen">
+            <button id="btn-new" class="px-1.5 py-1 text-[11px] font-medium rounded text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border border-slate-300 dark:border-slate-700 flex items-center gap-0.5 transition shrink-0" title="Leeres Dokument erstellen (Alt+N)">
                 <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                 </svg>
                 <span>Neu</span>
             </button>
 
-            <button id="btn-open" class="px-1.5 py-1 text-[11px] font-medium rounded text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border border-slate-300 dark:border-slate-700 flex items-center gap-1 transition shadow-sm shrink-0" title=".txt, .md, .odt, .docx, .html, .py oder E-Mail (.eml, .msg) öffnen">
+            <button id="btn-open" class="px-1.5 py-1 text-[11px] font-medium rounded text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border border-slate-300 dark:border-slate-700 flex items-center gap-1 transition shadow-sm shrink-0" title=".txt, .md, .odt, .docx, .html, .py oder E-Mail (.eml, .msg) öffnen (Strg+O)">
                 <svg class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"></path>
                 </svg>
@@ -727,7 +730,7 @@
 
     <!-- SCHWEBENDES FENSTER: Suchen und Ersetzen (LibreOffice-Stil, klarer Hintergrund & verschiebbar) -->
     <div id="search-replace-modal" class="fixed inset-0 pointer-events-none z-40 hidden items-center justify-center p-3">
-        <div id="search-replace-window" class="pointer-events-auto bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col">
+        <div id="search-replace-window" class="pointer-events-auto bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl max-w-xl shadow-2xl overflow-hidden flex flex-col" style="width: calc(100vw - 1.5rem)">
             <!-- Verschiebbare Kopfzeile -->
             <div id="search-replace-header" class="draggable-header cursor-move select-none px-4 py-2.5 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between" title="Kopfzeile gedrückt halten zum Verschieben">
                 <div class="flex items-center gap-2">
@@ -773,11 +776,11 @@
             </div>
             <!-- Fußzeile mit Aktionen -->
             <div class="px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
-                <button id="sr-btn-findall" class="px-2.5 py-1.5 rounded text-xs font-medium bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition">Alle suchen</button>
-                <button id="sr-btn-prev" class="px-2.5 py-1.5 rounded text-xs font-medium bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition">Vorherigen suchen</button>
-                <button id="sr-btn-next" class="px-2.5 py-1.5 rounded text-xs font-medium bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition">Nächsten suchen</button>
-                <button id="sr-btn-replace" class="px-2.5 py-1.5 rounded text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white transition shadow-sm">Ersetzen</button>
-                <button id="sr-btn-replaceall" class="px-2.5 py-1.5 rounded text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm">Alle ersetzen</button>
+                <button id="sr-btn-find" class="px-2.5 py-1.5 rounded text-xs font-medium transition bg-emerald-600 border border-emerald-600 hover:bg-emerald-700 text-white shadow-sm">Suchen</button>
+                <button id="sr-btn-prev" class="px-2.5 py-1.5 rounded text-xs font-medium transition bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200">Vorherigen suchen</button>
+                <button id="sr-btn-next" class="px-2.5 py-1.5 rounded text-xs font-medium transition bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200">Nächsten suchen</button>
+                <button id="sr-btn-replace" class="px-2.5 py-1.5 rounded text-xs font-medium transition bg-blue-600 border border-blue-600 hover:bg-blue-700 text-white shadow-sm">Ersetzen</button>
+                <button id="sr-btn-replaceall" class="px-2.5 py-1.5 rounded text-xs font-medium transition bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200">Alle ersetzen</button>
             </div>
         </div>
     </div>
@@ -826,7 +829,7 @@
 
     <!-- SCHWEBENDES FENSTER: Navigator (klarer Hintergrund & verschiebbar) -->
     <div id="navigator-modal" class="fixed inset-0 pointer-events-none z-40 hidden items-start sm:items-center justify-center pt-14 sm:pt-0 p-3">
-        <div id="navigator-window" class="pointer-events-auto bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl max-w-xs w-full shadow-2xl overflow-hidden flex flex-col max-h-[70dvh]">
+        <div id="navigator-window" class="pointer-events-auto bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl max-w-xs shadow-2xl overflow-hidden flex flex-col max-h-[70dvh]" style="width: calc(100vw - 1.5rem)">
             <!-- Verschiebbare Kopfzeile -->
             <div id="navigator-header" class="draggable-header cursor-move select-none px-3.5 py-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between" title="Kopfzeile gedrückt halten zum Verschieben">
                 <div class="flex items-center gap-1.5">
@@ -969,7 +972,7 @@
             const srReplaceInput = document.getElementById('sr-replace-input');
             const srCaseSensitive = document.getElementById('sr-case-sensitive');
             const srWholeWord = document.getElementById('sr-whole-word');
-            const srBtnFindAll = document.getElementById('sr-btn-findall');
+            const srBtnFind = document.getElementById('sr-btn-find');
             const srBtnPrev = document.getElementById('sr-btn-prev');
             const srBtnNext = document.getElementById('sr-btn-next');
             const srBtnReplace = document.getElementById('sr-btn-replace');
@@ -979,7 +982,6 @@
             let isSyncing = false;
             let currentViewMode = 'visual';
 
-            let currentMatchIdx = -1;
             let topFloatingZIndex = 40;
 
             function bringFloatingWindowToFront(modalWrapper) {
@@ -1133,6 +1135,12 @@
                 bulletListMarker: '-',
                 codeBlockStyle: 'fenced',
                 hr: '---'
+            });
+
+            // Markdown kennt kein Unterstrichen, deshalb als <u> erhalten
+            turndownService.addRule('underline', {
+                filter: 'u',
+                replacement: content => content.trim() ? `<u>${content}</u>` : content
             });
 
             turndownService.addRule('styledListItem', {
@@ -1784,8 +1792,18 @@
             });
 
             // =========================================================================
-            // 5. SUCHEN & ERSETZEN FUNKTIONALITÄT (LibreOffice-Stil)
+            // 5. SUCHEN & ERSETZEN: springt mit Cursor und Bildschirm zur Fundstelle
             // =========================================================================
+            const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+            let editorRange = null; // letzte Cursorposition bzw. Markierung im Editor, bleibt beim Tippen im Suchfeld erhalten
+
+            document.addEventListener('selectionchange', () => {
+                const sel = window.getSelection();
+                if (sel.rangeCount && visualEditor.contains(sel.anchorNode) && visualEditor.contains(sel.focusNode)) {
+                    editorRange = sel.getRangeAt(0).cloneRange();
+                }
+            });
+
             function openSearchModal() {
                 bringFloatingWindowToFront(searchReplaceModal);
                 searchReplaceModal.classList.remove('hidden');
@@ -1799,185 +1817,319 @@
             function closeSearchModal() {
                 searchReplaceModal.classList.add('hidden');
                 searchReplaceModal.classList.remove('flex');
-                visualEditor.focus();
+                markSearchHit(null);
+                if (currentViewMode === 'markdown') markdownEditor.focus({ preventScroll: true });
+                else focusEditorAt(editorRange);
             }
 
             btnSearchReplace.addEventListener('click', openSearchModal);
             btnCloseSearch.addEventListener('click', closeSearchModal);
 
-            function getSearchRegex(query, caseSensitive, wholeWord) {
-                if (!query) return null;
-                let escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                if (wholeWord) {
-                    escaped = `\\b${escaped}\\b`;
-                }
-                const flags = caseSensitive ? 'g' : 'gi';
-                return new RegExp(escaped, flags);
-            }
-
-            function getTextNodes(node) {
-                let textNodes = [];
-                let walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null, false);
-                let n;
-                while (n = walker.nextNode()) {
-                    textNodes.push(n);
-                }
-                return textNodes;
-            }
-
-            function findMatches(query, caseSensitive, wholeWord) {
-                let matches = [];
-                if (!query) return matches;
-                
-                const textNodes = getTextNodes(visualEditor);
-                const regex = getSearchRegex(query, caseSensitive, wholeWord);
-                if (!regex) return matches;
-
-                textNodes.forEach(node => {
-                    let text = node.nodeValue;
-                    let match;
-                    regex.lastIndex = 0;
-                    while ((match = regex.exec(text)) !== null) {
-                        matches.push({
-                            node: node,
-                            start: match.index,
-                            end: match.index + match[0].length,
-                            text: match[0]
-                        });
-                        if (!regex.global) break;
-                    }
-                });
-                return matches;
-            }
-
-            function selectMatch(match) {
-                const range = document.createRange();
-                range.setStart(match.node, match.start);
-                range.setEnd(match.node, match.end);
+            function focusEditorAt(range) {
+                // Vor dem Fokussieren merken, denn focus() kann den Cursor versetzen
+                const target = range && visualEditor.contains(range.startContainer) ? range.cloneRange() : null;
+                visualEditor.focus({ preventScroll: true });
+                if (!target) return;
                 const sel = window.getSelection();
                 sel.removeAllRanges();
-                sel.addRange(range);
-                
-                let parentEl = match.node.parentElement;
-                if (parentEl) {
-                    parentEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
+                sel.addRange(target);
+                editorRange = target.cloneRange();
+                updateActiveFormatState();
             }
 
-            function searchNext() {
-                const query = srFindInput.value;
-                if (!query) {
-                    showToast('Bitte Suchbegriff eingeben');
+            // Fundstelle gelb hinterlegen, ohne das Dokument zu verändern (sichtbar auch, wenn der Fokus im Suchfeld bleibt)
+            function markSearchHit(range) {
+                if (!window.Highlight || !CSS.highlights) return;
+                if (range) CSS.highlights.set('search-hit', new Highlight(range));
+                else CSS.highlights.delete('search-hit');
+            }
+
+            function getSearchRegex(query, caseSensitive, wholeWord) {
+                // Leerzeichen findet auch geschützte Leerzeichen, die der Browser beim Tippen einfügt
+                let source = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ \\u00a0]');
+                // \b kennt keine Umlaute, deshalb eigene Wortgrenzen
+                if (wholeWord) source = `(?<![\\p{L}\\p{N}_])${source}(?![\\p{L}\\p{N}_])`;
+                return new RegExp(source, caseSensitive ? 'gu' : 'giu');
+            }
+
+            // Text des Editors mit Zuordnung zu den Textknoten; Wörter werden auch über Formatgrenzen hinweg gefunden
+            function getSearchableText() {
+                const blockSelector = 'p, h1, h2, h3, h4, h5, h6, li, pre, div, blockquote, td, th';
+                const walker = document.createTreeWalker(visualEditor, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+                const segments = [];
+                let text = '';
+                let lastBlock = null;
+                let node;
+                while ((node = walker.nextNode())) {
+                    if (node.nodeType !== Node.TEXT_NODE) {
+                        if (node.tagName === 'BR') text += '\n';
+                        continue;
+                    }
+                    const block = node.parentElement.closest(blockSelector);
+                    if (block !== lastBlock) text += '\n';
+                    lastBlock = block;
+                    segments.push({ node, start: text.length });
+                    text += node.nodeValue;
+                }
+                return { text, segments };
+            }
+
+            // Treffer im sichtbaren Editor: Textknoten mit Positionen, in der Markdown-Ansicht: Zeichenpositionen
+            function findMatches() {
+                const regex = getSearchRegex(srFindInput.value, srCaseSensitive.checked, srWholeWord.checked);
+                if (currentViewMode === 'markdown') {
+                    return Array.from(markdownEditor.value.matchAll(regex), m => ({ start: m.index, end: m.index + m[0].length }));
+                }
+                const { text, segments } = getSearchableText();
+                let i = 0;
+                const locate = (pos) => { // liefert den Knoten, der das Zeichen an pos enthält
+                    while (i + 1 < segments.length && segments[i + 1].start <= pos) i++;
+                    return segments[i];
+                };
+                return Array.from(text.matchAll(regex), m => {
+                    const first = locate(m.index);
+                    const last = locate(m.index + m[0].length - 1);
+                    return {
+                        node: first.node,
+                        start: m.index - first.start,
+                        endNode: last.node,
+                        end: m.index + m[0].length - last.start
+                    };
+                });
+            }
+
+            function rangeOfMatch(match) {
+                const range = document.createRange();
+                range.setStart(match.node, match.start);
+                range.setEnd(match.endNode, match.end);
+                return range;
+            }
+
+            // Höhenbereich einer Ansicht, den das Suchen-Fenster nicht verdeckt
+            function getUncoveredArea(paneRect) {
+                const area = { top: paneRect.top, bottom: paneRect.bottom };
+                if (searchReplaceModal.classList.contains('hidden')) return area;
+                const win = searchReplaceWindow.getBoundingClientRect();
+                const above = win.top - paneRect.top;
+                const below = paneRect.bottom - win.bottom;
+                if (Math.max(above, below) < 60) return area;
+                if (above >= below) area.bottom = win.top;
+                else area.top = win.bottom;
+                return area;
+            }
+
+            // Liegt das Suchen-Fenster trotzdem auf der Fundstelle (Anfang oder Ende des Dokuments), weicht es aus
+            function moveSearchWindowAwayFrom(rect) {
+                if (searchReplaceModal.classList.contains('hidden')) return;
+                const win = searchReplaceWindow.getBoundingClientRect();
+                const covered = rect.top < win.bottom && rect.bottom > win.top && rect.left < win.right && rect.right > win.left;
+                if (!covered) return;
+                const matchIsHigh = (rect.top + rect.bottom) / 2 < window.innerHeight / 2;
+                const top = matchIsHigh ? Math.max(6, window.innerHeight - win.height - 34) : 6;
+                Object.assign(searchReplaceWindow.style, { position: 'fixed', margin: '0', left: `${win.left}px`, top: `${top}px` });
+                searchReplaceWindow.dataset.isPositioned = 'true';
+            }
+
+            function scrollRangeIntoView(range) {
+                const measure = () => {
+                    const rect = range.getBoundingClientRect();
+                    if (rect.height) return rect;
+                    const el = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentElement : range.startContainer;
+                    return el.getBoundingClientRect(); // z. B. Cursor in einem leeren Absatz
+                };
+                const startEl = range.startContainer.parentElement;
+                const pre = startEl && startEl.closest('pre');
+                if (pre) { // lange Code-Zeilen, die seitlich gescrollt werden (Smartphone)
+                    [pre, pre.querySelector('code')].filter(el => el && el.scrollWidth > el.clientWidth).forEach(el => {
+                        const box = el.getBoundingClientRect();
+                        const hit = measure();
+                        if (hit.left < box.left || hit.right > box.right) el.scrollLeft += hit.left - box.left - box.width / 3;
+                    });
+                }
+                const area = getUncoveredArea(visualPane.getBoundingClientRect());
+                const rect = measure();
+                if (rect.top < area.top + 8 || rect.bottom > area.bottom - 8) {
+                    visualPane.scrollTop += (rect.top + rect.bottom) / 2 - (area.top + area.bottom) / 2;
+                }
+                moveSearchWindowAwayFrom(measure());
+            }
+
+            function scrollMarkdownToPosition(pos) {
+                updateMarkdownLineNumbers(); // baut auch die Messkopie des Textes neu auf
+                const before = markdownEditor.value.slice(0, pos);
+                const lineEl = markdownMirror.children[before.split('\n').length - 1];
+                if (!lineEl) return;
+                const textNode = lineEl.firstChild;
+                const column = pos - (before.lastIndexOf('\n') + 1);
+                const range = document.createRange();
+                range.setStart(textNode, Math.min(column, textNode.length));
+                range.setEnd(textNode, Math.min(column + 1, textNode.length));
+                const rect = range.getBoundingClientRect();
+                const style = getComputedStyle(markdownEditor);
+                const pane = markdownEditor.getBoundingClientRect();
+                const y = rect.top - markdownMirror.getBoundingClientRect().top + parseFloat(style.paddingTop);
+                const area = getUncoveredArea(pane);
+                const screenTop = () => pane.top + y - markdownEditor.scrollTop;
+                if (screenTop() < area.top + 8 || screenTop() + rect.height > area.bottom - 8) {
+                    markdownEditor.scrollTop = y + rect.height / 2 - ((area.top + area.bottom) / 2 - pane.top);
+                }
+                syncGutterScroll();
+                moveSearchWindowAwayFrom({ top: screenTop(), bottom: screenTop() + rect.height, left: pane.left, right: pane.right });
+            }
+
+            function goToMatch(match, keepFocus) {
+                if (currentViewMode === 'markdown') {
+                    if (!keepFocus) markdownEditor.focus({ preventScroll: true });
+                    markdownEditor.setSelectionRange(match.start, match.end);
+                    scrollMarkdownToPosition(match.start);
+                    highlightActiveMarkdownLineNumber();
                     return;
                 }
-                const matches = findMatches(query, srCaseSensitive.checked, srWholeWord.checked);
+                const range = rangeOfMatch(match);
+                if (keepFocus) editorRange = range.cloneRange();
+                else focusEditorAt(range);
+                markSearchHit(range);
+                scrollRangeIntoView(range);
+            }
+
+            function requireQuery() {
+                if (srFindInput.value) return true;
+                showToast('Bitte Suchbegriff eingeben');
+                srFindInput.focus();
+                return false;
+            }
+
+            // Cursor im Dokument, von dem aus weitergesucht wird
+            function getEditorRange() {
+                return editorRange && editorRange.startContainer !== visualEditor && visualEditor.contains(editorRange.startContainer) ? editorRange : null;
+            }
+
+            // direction: 0 = erster Treffer im Dokument, 1 = nächster, -1 = vorheriger (jeweils ab Cursor)
+            function jumpToMatch(direction, { keepFocus = coarsePointer, prefix = '' } = {}) {
+                if (!requireQuery()) return;
+                const matches = findMatches();
                 if (matches.length === 0) {
-                    showToast('Keine Treffer gefunden');
+                    markSearchHit(null);
+                    showToast(prefix ? `${prefix}keine weiteren Treffer` : 'Keine Treffer gefunden');
                     return;
                 }
 
-                currentMatchIdx++;
-                if (currentMatchIdx >= matches.length) {
-                    currentMatchIdx = 0;
-                    showToast('Suche am Anfang fortgesetzt');
-                } else {
-                    showToast(`Treffer ${currentMatchIdx + 1} von ${matches.length}`);
-                }
-                selectMatch(matches[currentMatchIdx]);
-            }
-
-            function searchPrev() {
-                const query = srFindInput.value;
-                if (!query) {
-                    showToast('Bitte Suchbegriff eingeben');
-                    return;
-                }
-                const matches = findMatches(query, srCaseSensitive.checked, srWholeWord.checked);
-                if (matches.length === 0) {
-                    showToast('Keine Treffer gefunden');
-                    return;
-                }
-
-                currentMatchIdx--;
-                if (currentMatchIdx < 0) {
-                    currentMatchIdx = matches.length - 1;
-                    showToast('Suche am Ende fortgesetzt');
-                } else {
-                    showToast(`Treffer ${currentMatchIdx + 1} von ${matches.length}`);
-                }
-                selectMatch(matches[currentMatchIdx]);
-            }
-
-            function findAllMatches() {
-                const query = srFindInput.value;
-                if (!query) {
-                    showToast('Bitte Suchbegriff eingeben');
-                    return;
-                }
-                const matches = findMatches(query, srCaseSensitive.checked, srWholeWord.checked);
-                showToast(`${matches.length} Vorkommen gefunden`);
-                if (matches.length > 0) {
-                    currentMatchIdx = 0;
-                    selectMatch(matches[0]);
-                }
-            }
-
-            function replaceCurrent() {
-                const query = srFindInput.value;
-                const replacement = srReplaceInput.value;
-                if (!query) {
-                    showToast('Bitte Suchbegriff eingeben');
-                    return;
-                }
-
-                const sel = window.getSelection();
-                if (!sel.isCollapsed && sel.toString() !== '') {
-                    let selectedText = sel.toString();
-                    let isMatch = srCaseSensitive.checked ? (selectedText === query) : (selectedText.toLowerCase() === query.toLowerCase());
-                    if (isMatch) {
-                        const range = sel.getRangeAt(0);
-                        range.deleteContents();
-                        range.insertNode(document.createTextNode(replacement));
-                        syncVisualToMarkdown();
-                        updateStats();
-                        showToast('Ersetzt');
-                        searchNext();
-                        return;
+                let index = 0;
+                let wrapped = false;
+                if (direction !== 0) {
+                    let isAfter, isBefore;
+                    if (currentViewMode === 'markdown') {
+                        const { selectionStart, selectionEnd } = markdownEditor;
+                        isAfter = m => m.start >= selectionEnd;
+                        isBefore = m => m.end <= selectionStart;
+                    } else {
+                        const range = getEditorRange();
+                        const from = range && range.cloneRange();
+                        if (from) from.collapse(direction < 0);
+                        isAfter = m => !from || from.comparePoint(m.node, m.start) >= 0;
+                        isBefore = m => Boolean(from) && from.comparePoint(m.endNode, m.end) <= 0;
+                    }
+                    index = direction > 0 ? matches.findIndex(isAfter) : matches.findLastIndex(isBefore);
+                    if (index === -1) {
+                        wrapped = matches.length > 1;
+                        index = direction > 0 ? 0 : matches.length - 1;
                     }
                 }
-                searchNext();
+
+                goToMatch(matches[index], keepFocus);
+                const note = wrapped ? (direction > 0 ? ' (am Anfang fortgesetzt)' : ' (am Ende fortgesetzt)') : '';
+                showToast(`${prefix}Treffer ${index + 1} von ${matches.length}${note}`);
+            }
+
+            function replaceMatchInVisual(match, replacement) {
+                rangeOfMatch(match).deleteContents();
+                match.node.insertData(match.start, replacement);
+            }
+
+            // Über den Browser einfügen, damit Strg+Z im Markdown-Feld funktioniert
+            function insertIntoMarkdown(text) {
+                markdownEditor.focus({ preventScroll: true });
+                const done = text ? document.execCommand('insertText', false, text) : document.execCommand('delete');
+                if (done) return;
+                markdownEditor.setRangeText(text, markdownEditor.selectionStart, markdownEditor.selectionEnd, 'end');
+                markdownEditor.dispatchEvent(new Event('input'));
+            }
+
+            function replaceCurrent(keepFocus = coarsePointer) {
+                if (!requireQuery()) return;
+                const replacement = srReplaceInput.value;
+                const matches = findMatches();
+
+                if (currentViewMode === 'markdown') {
+                    const { selectionStart, selectionEnd } = markdownEditor;
+                    if (!matches.some(m => m.start === selectionStart && m.end === selectionEnd)) return jumpToMatch(1, { keepFocus });
+                    insertIntoMarkdown(replacement);
+                    if (keepFocus) srReplaceInput.focus();
+                } else {
+                    const range = getEditorRange();
+                    const current = range && matches.find(m => {
+                        const r = rangeOfMatch(m);
+                        return r.compareBoundaryPoints(Range.START_TO_START, range) === 0 && r.compareBoundaryPoints(Range.END_TO_END, range) === 0;
+                    });
+                    if (!current) return jumpToMatch(1, { keepFocus });
+                    editHistory.commit();
+                    replaceMatchInVisual(current, replacement);
+                    visualEditor.dispatchEvent(new Event('input'));
+                    editHistory.commit();
+                    editorRange = document.createRange();
+                    editorRange.setStart(current.node, current.start + replacement.length);
+                }
+                jumpToMatch(1, { keepFocus, prefix: 'Ersetzt – ' });
             }
 
             function replaceAllMatches() {
-                const query = srFindInput.value;
+                if (!requireQuery()) return;
                 const replacement = srReplaceInput.value;
-                if (!query) {
-                    showToast('Bitte Suchbegriff eingeben');
-                    return;
-                }
-
-                const matches = findMatches(query, srCaseSensitive.checked, srWholeWord.checked);
+                const matches = findMatches();
                 if (matches.length === 0) {
                     showToast('Keine Treffer zum Ersetzen gefunden');
                     return;
                 }
 
-                matches.reverse().forEach(m => {
-                    let text = m.node.nodeValue;
-                    m.node.nodeValue = text.substring(0, m.start) + replacement + text.substring(m.end);
-                });
-
-                syncVisualToMarkdown();
-                updateStats();
+                markSearchHit(null);
+                if (currentViewMode === 'markdown') {
+                    let text = markdownEditor.value;
+                    matches.reverse().forEach(m => { text = text.slice(0, m.start) + replacement + text.slice(m.end); });
+                    markdownEditor.select();
+                    insertIntoMarkdown(text);
+                } else {
+                    editHistory.commit();
+                    matches.reverse().forEach(m => replaceMatchInVisual(m, replacement));
+                    visualEditor.dispatchEvent(new Event('input'));
+                    editHistory.commit();
+                }
                 showToast(`${matches.length} Treffer ersetzt`);
-                currentMatchIdx = -1;
             }
 
-            srBtnFindAll.addEventListener('click', findAllMatches);
-            srBtnPrev.addEventListener('click', searchPrev);
-            srBtnNext.addEventListener('click', searchNext);
-            srBtnReplace.addEventListener('click', replaceCurrent);
+            srBtnFind.addEventListener('click', () => jumpToMatch(0));
+            srBtnPrev.addEventListener('click', () => jumpToMatch(-1));
+            srBtnNext.addEventListener('click', () => jumpToMatch(1));
+            srBtnReplace.addEventListener('click', () => replaceCurrent());
             srBtnReplaceAll.addEventListener('click', replaceAllMatches);
+
+            // Enter im Suchfeld: suchen, danach mit jedem Enter zum nächsten Treffer. Der Fokus bleibt im Fenster,
+            // damit ein weiteres Enter nicht die markierte Fundstelle überschreibt.
+            let searchStarted = false;
+            [srFindInput, srCaseSensitive, srWholeWord].forEach(el => el.addEventListener('input', () => {
+                searchStarted = false;
+                markSearchHit(null);
+            }));
+            srFindInput.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' || e.isComposing) return;
+                e.preventDefault();
+                jumpToMatch(searchStarted ? (e.shiftKey ? -1 : 1) : 0, { keepFocus: true });
+                searchStarted = true;
+            });
+            srReplaceInput.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' || e.isComposing) return;
+                e.preventDefault();
+                replaceCurrent(true);
+            });
 
             // =========================================================================
             // 6. SYNCHRONISIERUNG VISUAL <-> MARKDOWN
@@ -3659,8 +3811,11 @@
             }
 
             function loadFileIntoEditor(file) {
+                editHistory.flush();
                 const baseName = file.name.replace(/\.(md|markdown|txt|odt|docx|html|htm|py|eml|msg)$/i, '');
                 updateDocumentTitle(baseName || 'Dokument');
+                const openedAs = (file.name.match(/\.(txt|odt|docx|html?|py)$/i) || ['', 'md'])[1].toLowerCase();
+                setQuickSaveFormat(openedAs === 'htm' ? 'html' : openedAs);
 
                 if (/\.eml$/i.test(file.name) || file.type === 'message/rfc822') {
                     loadMailFileIntoEditor(file, 'eml');
@@ -4250,7 +4405,7 @@
                 const metaXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.2">
  <office:meta>
-  <meta:generator>NotoWrite Studio 4.8</meta:generator>
+  <meta:generator>NotoWrite Studio 4.9</meta:generator>
   <dc:title>${escapeXml(docFilename.value || 'Dokument')}</dc:title>
   <meta:creation-date>${nowIso}</meta:creation-date>
   <dc:date>${nowIso}</dc:date>
@@ -4596,7 +4751,7 @@ ${rels.map(r => `<Relationship Id="${r.id}" Type="http://schemas.openxmlformats.
                 const coreXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <dc:title>${escapeXml(docFilename.value || 'Dokument')}</dc:title>
-<dc:creator>NotoWrite Studio 4.8</dc:creator>
+<dc:creator>NotoWrite Studio 4.9</dc:creator>
 <dcterms:created xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:created>
 <dcterms:modified xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:modified>
 </cp:coreProperties>`;
@@ -4669,7 +4824,7 @@ ${rels.map(r => `<Relationship Id="${r.id}" Type="http://schemas.openxmlformats.
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="generator" content="NotoWrite Studio 4.8">
+<meta name="generator" content="NotoWrite Studio 4.9">
 <title>${escapeHtml(docTitle || 'Dokument')}</title>
 <style>
 body { font-family: 'Noto Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f8fafc; color: #1e293b; margin: 0; padding: 2rem 1rem; line-height: 1.7; }
@@ -4744,7 +4899,19 @@ ${bodyHtml}
                 return (visualEditor.innerText || '').replace(/\r\n/g, '\n');
             }
 
+            // Strg+S speichert im zuletzt geöffneten oder gespeicherten Format
+            let quickSaveFormat = 'md';
+            function setQuickSaveFormat(extension) {
+                quickSaveFormat = extension;
+                ['md', 'txt', 'odt', 'docx', 'html', 'py'].forEach(ext => {
+                    const btn = document.getElementById(`btn-save-${ext}`);
+                    btn.title = btn.title.replace(' (Strg+S)', '') + (ext === extension ? ' (Strg+S)' : '');
+                });
+            }
+            setQuickSaveFormat('md');
+
             async function saveDocumentAs(extension) {
+                setQuickSaveFormat(extension);
                 if (currentViewMode === 'markdown') {
                     renderMarkdownToVisual(markdownEditor.value);
                 } else {
@@ -4855,6 +5022,7 @@ ${bodyHtml}
 
             document.getElementById('btn-new').addEventListener('click', () => {
                 updateDocumentTitle('Neues_Dokument');
+                setQuickSaveFormat('md');
                 visualEditor.innerHTML = '<h1>Neues Dokument</h1><p>Beginne hier mit der Textverarbeitung in <strong>Noto Sans</strong>...</p>';
                 syncVisualToMarkdown();
                 updateStats();
@@ -5184,9 +5352,6 @@ ${bodyHtml}
             document.getElementById('print-menu-pdf').addEventListener('click', () => startPrint(true));
             printMenu.addEventListener('click', (e) => e.stopPropagation());
             document.addEventListener('click', closePrintMenu);
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') closePrintMenu();
-            });
             window.addEventListener('resize', closePrintMenu);
 
             // =========================================================================
@@ -5219,7 +5384,276 @@ ${bodyHtml}
             }
 
             // =========================================================================
-            // 11. INITIALES BEISPIELDOKUMENT
+            // 11. RÜCKGÄNGIG / WIEDERHOLEN
+            // Eigener Verlauf, weil der Browser Vorlagen, "Alle ersetzen" oder "Neu" nicht zurücknehmen kann.
+            // =========================================================================
+            const editHistory = (() => {
+                const LIMIT = 200;
+                const undoStack = [];
+                const redoStack = [];
+                let current = null;      // letzter festgehaltener Stand { html, selection }
+                let timer = null;
+                let pendingSince = 0;
+
+                // Cursor als Pfad im Dokument; benachbarte Textknoten zählen als einer, weil innerHTML sie zusammenfasst
+                function toPath(node, offset) {
+                    const isText = n => n && n.nodeType === Node.TEXT_NODE;
+                    const path = [];
+                    if (isText(node)) {
+                        while (isText(node.previousSibling)) { node = node.previousSibling; offset += node.length; }
+                    } else {
+                        offset = mergedIndex(node.childNodes, offset);
+                    }
+                    while (node !== visualEditor) {
+                        const siblings = node.parentNode.childNodes;
+                        path.unshift(mergedIndex(siblings, Array.prototype.indexOf.call(siblings, node)));
+                        node = node.parentNode;
+                    }
+                    return { path, offset };
+                }
+
+                function mergedIndex(nodes, index) {
+                    let count = 0;
+                    for (let i = 0; i < index; i++) {
+                        const joined = i > 0 && nodes[i].nodeType === Node.TEXT_NODE && nodes[i - 1].nodeType === Node.TEXT_NODE;
+                        if (!joined) count++;
+                    }
+                    return count;
+                }
+
+                function fromPath({ path, offset }) {
+                    let node = visualEditor;
+                    for (const index of path) {
+                        if (!node.childNodes[index]) break;
+                        node = node.childNodes[index];
+                    }
+                    const max = node.nodeType === Node.TEXT_NODE ? node.length : node.childNodes.length;
+                    return [node, Math.min(offset, max)];
+                }
+
+                function readSelection() {
+                    const range = getEditorRange();
+                    if (!range) return null;
+                    return { start: toPath(range.startContainer, range.startOffset), end: toPath(range.endContainer, range.endOffset) };
+                }
+
+                function commit() {
+                    clearTimeout(timer);
+                    timer = null;
+                    const html = visualEditor.innerHTML;
+                    if (current && html === current.html) return;
+                    if (current) {
+                        undoStack.push(current);
+                        if (undoStack.length > LIMIT) undoStack.shift();
+                    }
+                    redoStack.length = 0;
+                    current = { html, selection: readSelection() };
+                }
+
+                const observer = new MutationObserver(() => {
+                    const now = Date.now();
+                    if (timer === null) pendingSince = now;
+                    clearTimeout(timer);
+                    // Schritt nach einer kurzen Tipp-Pause, bei durchgehendem Tippen spätestens alle 3 Sekunden
+                    timer = setTimeout(commit, now - pendingSince > 3000 ? 0 : 500);
+                });
+                observer.observe(visualEditor, {
+                    childList: true, characterData: true, subtree: true,
+                    attributes: true, attributeFilter: ['data-tpl', 'data-lang', 'align']
+                });
+
+                // Noch laufenden Schritt abschließen, bevor ein Knopf, ein Kürzel oder eine Datei das Dokument ändert
+                function flush() {
+                    if (timer !== null) commit();
+                }
+                document.addEventListener('click', (e) => { if (e.target.closest('button')) flush(); }, true);
+
+                // Cursorposition vor der nächsten Änderung merken
+                document.addEventListener('selectionchange', () => {
+                    if (timer === null && current && document.activeElement === visualEditor) current.selection = readSelection();
+                });
+
+                function step(from, to, emptyMessage) {
+                    commit();
+                    if (!from.length) { showToast(emptyMessage); return; }
+                    to.push(current);
+                    current = from.pop();
+                    markSearchHit(null);
+                    visualEditor.innerHTML = current.html;
+                    visualEditor.dispatchEvent(new Event('input')); // Markdown, Statistik und Navigator nachziehen
+                    observer.takeRecords();
+                    const range = document.createRange();
+                    if (current.selection) {
+                        range.setStart(...fromPath(current.selection.start));
+                        range.setEnd(...fromPath(current.selection.end));
+                    } else {
+                        range.setStart(visualEditor, 0);
+                    }
+                    focusEditorAt(range);
+                    if (current.selection) scrollRangeIntoView(range);
+                }
+
+                return {
+                    commit,
+                    flush,
+                    undo: () => step(undoStack, redoStack, 'Nichts rückgängig zu machen'),
+                    redo: () => step(redoStack, undoStack, 'Nichts zu wiederholen')
+                };
+            })();
+
+            // Rückgängig über das Kontextmenü oder die Android-Tastatur
+            visualEditor.addEventListener('beforeinput', (e) => {
+                if (e.inputType !== 'historyUndo' && e.inputType !== 'historyRedo') return;
+                e.preventDefault();
+                if (e.inputType === 'historyUndo') editHistory.undo(); else editHistory.redo();
+            });
+
+            // =========================================================================
+            // 12. TASTATURKÜRZEL (wie in PicPlain)
+            // =========================================================================
+            // Strg+D: Absatz, Listenpunkt, Tabellenzeile bzw. alle markierten Absätze darunter noch einmal einfügen
+            function duplicateBlocks() {
+                const range = getEditorRange();
+                if (!range) return;
+                const topLevel = (node) => {
+                    while (node && node.parentNode !== visualEditor) node = node.parentNode;
+                    return node;
+                };
+                const unitOf = (node) => {
+                    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+                    const unit = el.closest('li, tbody tr');
+                    return unit && visualEditor.contains(unit) ? unit : topLevel(node);
+                };
+                let first = unitOf(range.startContainer);
+                let last = unitOf(range.endContainer);
+                if (!first || !last) return;
+                if (first.parentNode !== last.parentNode) {
+                    first = topLevel(first);
+                    last = topLevel(last);
+                }
+                const originals = [first];
+                while (originals.at(-1) !== last) originals.push(originals.at(-1).nextSibling);
+
+                editHistory.commit();
+                const copies = originals.map(node => node.cloneNode(true));
+                last.after(...copies);
+                visualEditor.dispatchEvent(new Event('input'));
+                const end = document.createRange();
+                end.selectNodeContents(copies.at(-1));
+                while (end.endContainer.lastChild) end.selectNodeContents(end.endContainer.lastChild);
+                end.collapse(false);
+                focusEditorAt(end);
+                scrollRangeIntoView(end);
+                editHistory.commit();
+            }
+
+            function duplicateMarkdownLines() {
+                const { value, selectionStart, selectionEnd } = markdownEditor;
+                const from = value.lastIndexOf('\n', selectionStart - 1) + 1;
+                const nextBreak = value.indexOf('\n', selectionEnd);
+                const to = nextBreak === -1 ? value.length : nextBreak;
+                markdownEditor.setSelectionRange(to, to);
+                insertIntoMarkdown('\n' + value.slice(from, to));
+            }
+
+            // Strg+B/I/U in der Markdown-Ansicht: Zeichen um die Markierung setzen oder wieder entfernen
+            function toggleMarkdownMarks(open, close) {
+                const { value, selectionStart: start, selectionEnd: end } = markdownEditor;
+                const selected = value.slice(start, end);
+                const before = value.slice(0, start);
+                const after = value.slice(end);
+                // Bei * nicht die Sternchen von ** als Kursiv-Zeichen werten
+                const partOfBold = open === '*' && /(^|[^*])\*\*$/.test(before);
+                if (before.endsWith(open) && after.startsWith(close) && !partOfBold) {
+                    markdownEditor.setSelectionRange(start - open.length, end + close.length);
+                    insertIntoMarkdown(selected);
+                    markdownEditor.setSelectionRange(start - open.length, end - open.length);
+                } else {
+                    insertIntoMarkdown(open + selected + close);
+                    markdownEditor.setSelectionRange(start + open.length, end + open.length);
+                }
+            }
+
+            function toggleInlineFormat(command) {
+                if (document.activeElement === markdownEditor) {
+                    toggleMarkdownMarks(...{ bold: ['**', '**'], italic: ['*', '*'], underline: ['<u>', '</u>'] }[command]);
+                } else if (document.activeElement === visualEditor) {
+                    document.execCommand(command, false, null);
+                    syncVisualToMarkdown();
+                }
+            }
+
+            // Esc: das oberste Fenster schließen
+            function closeTopWindow() {
+                if (!printMenu.classList.contains('hidden')) { closePrintMenu(); return; }
+                if (!codeModal.classList.contains('hidden')) { btnCancelModal.click(); return; }
+                const open = [[searchReplaceModal, closeSearchModal], [navigatorModal, closeNavigator]]
+                    .filter(([modal]) => !modal.classList.contains('hidden'))
+                    .sort(([a], [b]) => (Number(b.style.zIndex) || 0) - (Number(a.style.zIndex) || 0));
+                if (open.length) open[0][1]();
+            }
+
+            // Strg+N gehört dem Browser (neues Fenster), deshalb Alt+N
+            const fileShortcuts = {
+                'alt+n': () => document.getElementById('btn-new').click(),
+                'strg+o': () => document.getElementById('btn-open').click(),
+                'strg+s': () => saveDocumentAs(quickSaveFormat)
+            };
+            const editShortcuts = {
+                'strg+z': () => editHistory.undo(),
+                'strg+y': () => editHistory.redo(),
+                'strg+shift+z': () => editHistory.redo(),
+                'strg+d': duplicateBlocks,
+                'strg+b': () => toggleInlineFormat('bold'),
+                'strg+i': () => toggleInlineFormat('italic'),
+                'strg+u': () => toggleInlineFormat('underline'),
+                'strg+a': () => document.execCommand('selectAll')
+            };
+            const markdownShortcuts = {
+                ...editShortcuts,
+                'strg+z': () => document.execCommand('undo'),
+                'strg+y': () => document.execCommand('redo'),
+                'strg+shift+z': () => document.execCommand('redo'),
+                'strg+d': duplicateMarkdownLines
+            };
+
+            document.addEventListener('keydown', (e) => {
+                if (e.isComposing || e.defaultPrevented) return;
+                if (e.key === 'Escape') { closeTopWindow(); return; }
+
+                const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+                const alt = e.altKey && !e.ctrlKey && !e.metaKey;
+                if (!ctrl && !alt) return;
+                const name = alt && e.code === 'KeyN' ? 'n' : e.key.toLowerCase();
+                const combo = (ctrl ? 'strg+' : 'alt+') + (e.shiftKey ? 'shift+' : '') + name;
+                const codeModalOpen = !codeModal.classList.contains('hidden');
+
+                if (Object.hasOwn(fileShortcuts, combo)) {
+                    e.preventDefault(); // sonst öffnet oder speichert der Browser selbst eine Seite
+                    if (!codeModalOpen && !e.repeat) fileShortcuts[combo]();
+                    return;
+                }
+
+                // Eingabefelder (Dateiname, Suchen, Code-Fenster) behalten ihre normalen Tasten
+                const isField = /^(TEXTAREA|SELECT)$/.test(e.target.tagName) || (e.target.tagName === 'INPUT' && e.target.type === 'text');
+                if (codeModalOpen || (isField && e.target !== markdownEditor)) return;
+
+                const inMarkdown = e.target === markdownEditor || currentViewMode === 'markdown';
+                const shortcuts = inMarkdown ? markdownShortcuts : editShortcuts;
+                if (!Object.hasOwn(shortcuts, combo)) return;
+                e.preventDefault();
+                editHistory.flush();
+                if (e.repeat && !/[zyd]$/.test(combo)) return;
+                const editor = inMarkdown ? markdownEditor : visualEditor;
+                if (document.activeElement !== editor) {
+                    if (inMarkdown) markdownEditor.focus({ preventScroll: true });
+                    else focusEditorAt(getEditorRange());
+                }
+                shortcuts[combo]();
+            });
+
+            // =========================================================================
+            // 13. INITIALES BEISPIELDOKUMENT
             // =========================================================================
             const initialMarkdown = `# 1. Willkommen in NotoWrite Studio
 
