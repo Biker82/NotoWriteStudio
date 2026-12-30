@@ -33,7 +33,9 @@ Bei neuen Versionen in `sw.js` den Wert `CACHE_NAME` hochzählen.
 ## Umfang ##
 - Text schreiben
 - Verschiedene Formatvorlagen (Überschriften, Liste)
-- Formatierung Fett, Kursiv
+- Formatierung Fett, Kursiv, Unterstrichen
+- Suchen und Ersetzen
+- Tastaturkürzel, Rückgängig und Wiederholen
 - Dateien öffnen und speichern (txt, md, odt, docx, html, py)
 - E-Mails öffnen (eml, msg) und in Markdown umwandeln
 - Drucken und PDF-Export
